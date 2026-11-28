@@ -72,6 +72,8 @@ x-frontend-base: &frontend-base
       NEXT_PUBLIC_IMAGE_SERVICE_URL: ${NEXT_PUBLIC_IMAGE_SERVICE_URL:?set NEXT_PUBLIC_IMAGE_SERVICE_URL in .env}
       NEXT_PUBLIC_PROXY_URL: ${NEXT_PUBLIC_PROXY_URL:?set NEXT_PUBLIC_PROXY_URL in .env}
       NEXT_PUBLIC_CONTACT_PERSON_NAME: ${NEXT_PUBLIC_CONTACT_PERSON_NAME:?set NEXT_PUBLIC_CONTACT_PERSON_NAME in .env}
+      NEXT_PUBLIC_APP_VERSION: ${NEXT_PUBLIC_APP_VERSION:-dev}
+      NEXT_PUBLIC_BUILD_TIME: ${NEXT_PUBLIC_BUILD_TIME:-}
   # Runtime env is intentionally minimal: the public NEXT_PUBLIC_* values are
   # baked at build time, and the frontend must never receive database, AI or
   # storage credentials from the combined .env.
@@ -114,8 +116,8 @@ services:
     image: redis:7
     container_name: blog-redis-db
     restart: always
-    ports:
-      - "127.0.0.1:${REDIS_EXTERNAL_PORT:-6379}:6379"
+    # No published port: the backend reaches Redis on the internal network, and
+    # 6379 is already used by another stack on this host.
     volumes:
       - redis_data:/data
     networks:

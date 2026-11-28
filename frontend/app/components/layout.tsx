@@ -24,50 +24,18 @@ import NotificationDropdown from "./notification-dropdown";
 import { axiosInstance } from "../../lib/api";
 import envConfig from '../configs/env-config';
 
-interface GitHubTag {
-  name: string;
-}
+// Injected at image build time by Docker Compose (see scripts/deploy-selfhosted.sh).
+// This is the commit/tag and timestamp of the code actually running, not the
+// latest GitHub tag.
+const BUILD_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "dev";
+const BUILD_TIME = process.env.NEXT_PUBLIC_BUILD_TIME || "";
 
-interface ParsedVersionTag {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease?: string;
-}
-
-const VERSION_CACHE_KEY = "bsospace:latest-version";
-const VERSION_CACHE_TIME_KEY = "bsospace:latest-version-time";
-const VERSION_CACHE_TTL_MS = 60 * 60 * 1000;
-
-const parseVersionTag = (tag: string): ParsedVersionTag | null => {
-  const match = /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(tag);
-  if (!match) return null;
-
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-    prerelease: match[4],
-  };
-};
-
-const compareVersionTags = (leftTag: string, rightTag: string): number => {
-  const left = parseVersionTag(leftTag);
-  const right = parseVersionTag(rightTag);
-  if (!left) return 1;
-  if (!right) return -1;
-
-  for (const key of ['major', 'minor', 'patch'] as const) {
-    if (left[key] !== right[key]) return right[key] - left[key];
-  }
-
-  if (left.prerelease !== right.prerelease) {
-    if (!left.prerelease) return -1;
-    if (!right.prerelease) return 1;
-    return right.prerelease.localeCompare(left.prerelease);
-  }
-
-  return 0;
+const formatBuildTime = (iso: string): string => {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
 };
 
 // Profile Button Component
@@ -100,7 +68,6 @@ const ProfileButton = ({
 );
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const [version, setVersion] = useState<string>("unknown");
   const [showNavbar, setShowNavbar] = useState(true);
   const { isLoggedIn, user, setIsLoggedIn, setUser } = useContext(AuthContext);
   const lastScrollY = useRef(0);
@@ -138,36 +105,6 @@ export default function Layout({ children }: { children: ReactNode }) {
 
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    const fetchLatestVersion = async () => {
-      const cachedVersion = localStorage.getItem(VERSION_CACHE_KEY);
-      const cachedAt = Number(localStorage.getItem(VERSION_CACHE_TIME_KEY));
-      if (cachedVersion && Number.isFinite(cachedAt) && Date.now() - cachedAt < VERSION_CACHE_TTL_MS) {
-        setVersion(cachedVersion);
-        return;
-      }
-
-      try {
-        const response = await axios.get(
-          "https://api.github.com/repos/bsospace/blog-bsospace-mono-repo/tags?per_page=100"
-        );
-        const tags = (Array.isArray(response.data) ? response.data : [])
-          .map((tag: GitHubTag) => tag.name)
-          .filter((tag: string) => parseVersionTag(tag));
-        const latestTag = tags.sort(compareVersionTags)[0];
-        if (!latestTag) throw new Error("No version tag found");
-        setVersion(latestTag);
-        localStorage.setItem(VERSION_CACHE_KEY, latestTag);
-        localStorage.setItem(VERSION_CACHE_TIME_KEY, String(Date.now()));
-      } catch (error) {
-        console.error("Error fetching latest version from GitHub:", error);
-        setVersion(cachedVersion || "unknown");
-      }
-    };
-
-    fetchLatestVersion();
   }, []);
 
   return (
@@ -532,7 +469,14 @@ export default function Layout({ children }: { children: ReactNode }) {
       <footer className="text-center py-3 border-t border-slate-800">
         <div className="flex justify-center items-center space-x-4 text-slate-400">
           <FiCode className="w-5 h-5 text-orange-400" />
-          <span className="md:text-sm text-[10px]">Be Simple but Outstanding | Version: {version} | &copy; {new Date().getFullYear()} <Link href="https://www.bsospace.com" target="_blank" className="hover:text-orange-400 transition-colors">{envConfig.organizationName}</Link></span>
+          <span className="md:text-sm text-[10px]">
+            Be Simple but Outstanding | Version: {BUILD_VERSION}
+            {BUILD_TIME ? ` | Build: ${formatBuildTime(BUILD_TIME)}` : ""} | &copy;{" "}
+            {new Date().getFullYear()}{" "}
+            <Link href="https://www.bsospace.com" target="_blank" className="hover:text-orange-400 transition-colors">
+              {envConfig.organizationName}
+            </Link>
+          </span>
           <FiCpu className="w-5 h-5 text-red-400" />
         </div>
       </footer>
