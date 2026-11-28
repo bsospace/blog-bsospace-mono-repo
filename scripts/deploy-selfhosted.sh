@@ -133,10 +133,10 @@ if git -C "$DEPLOY_DIR" rev-parse --verify HEAD >/dev/null 2>&1; then
 fi
 
 if [[ -n "$TARGET_SHA" ]]; then
-	git -C "$DEPLOY_DIR" fetch --prune origin "$TARGET_SHA"
+	git -C "$DEPLOY_DIR" fetch --prune --tags origin "$TARGET_SHA"
 	git -C "$DEPLOY_DIR" reset --hard "$TARGET_SHA"
 else
-	git -C "$DEPLOY_DIR" fetch --prune origin "$APP_BRANCH"
+	git -C "$DEPLOY_DIR" fetch --prune --tags origin "$APP_BRANCH"
 	# --hard updates tracked files only; the untracked .env is preserved.
 	git -C "$DEPLOY_DIR" reset --hard "origin/$APP_BRANCH"
 fi
@@ -237,16 +237,27 @@ sudo -n "$NGINX_BIN" -s reload
 
 # Verify through nginx itself (SNI + Host) before stopping the old colour, so a
 # vhost that was never pointed at the upstreams cannot cause a silent outage.
+# `nginx -s reload` returns before the old workers finish in-flight requests.
+# Retry briefly so a request served by a draining worker (the previous colour,
+# which may not have the new /health route yet) cannot fail the deploy.
+verify_via_nginx() {
+	local host="$1" path="$2" i
+	for i in $(seq 1 20); do
+		if curl -fsS -o /dev/null --max-time 5 \
+			--resolve "${host}:443:127.0.0.1" "https://${host}${path}"; then
+			return 0
+		fi
+		sleep 1
+	done
+	return 1
+}
+
 log "Verifying through nginx"
-if ! curl -fsS -o /dev/null --max-time 10 \
-	--resolve "blog-api.bsospace.com:443:127.0.0.1" \
-	"https://blog-api.bsospace.com/health"; then
+if ! verify_via_nginx blog-api.bsospace.com /health; then
 	restore_upstream
 	die "nginx still returns a bad response for blog-api.bsospace.com after the switch"
 fi
-if ! curl -fsS -o /dev/null --max-time 10 \
-	--resolve "blog.bsospace.com:443:127.0.0.1" \
-	"https://blog.bsospace.com/home"; then
+if ! verify_via_nginx blog.bsospace.com /home; then
 	restore_upstream
 	die "nginx still returns a bad response for blog.bsospace.com after the switch"
 fi
