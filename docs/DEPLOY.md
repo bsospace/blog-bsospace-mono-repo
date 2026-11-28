@@ -84,11 +84,17 @@ Required runner labels: `self-hosted`, `Linux`, `tangloaddd-runner`.
 The previous colour is stopped, not deleted, so its containers still hold the
 previous image.
 
-1. Start the colour you are rolling **back to** and verify it:
+0. Take the same deploy lock so a rollback cannot overlap a deploy:
 
 ```bash
 cd /home/runner/blog-bsospace
+exec 9>.deploy.lock
+flock -n 9 || { echo "a deploy is running; retry later"; exit 1; }
+```
 
+1. Start the colour you are rolling **back to** and verify it:
+
+```bash
 # rolling back to blue:
 docker start blog-backend-go-app blog-frontend-nextjs-app
 curl -fsS http://127.0.0.1:8088/health
@@ -113,18 +119,17 @@ sudo sed -i 's/127.0.0.1:9010/127.0.0.1:9009/; s/127.0.0.1:8089/127.0.0.1:8088/'
 #   /etc/nginx/conf.d/blog-upstream.conf
 
 sudo nginx -t && sudo nginx -s reload
+
+# release the lock
+exec 9>&-
 ```
 
 Alternatively, revert the commit on `master` and let the deploy workflow run
 again (it will build the reverted code on the inactive colour).
 
-## Manual deploy
-
-```bash
-cd /home/runner/blog-bsospace
-REPO_URL=https://github.com/bsospace/blog-bsospace-mono-repo.git \
-  bash scripts/deploy-selfhosted.sh
-```
+Before the very first cutover, make sure the legacy `bso-blog-production`
+container is gone (`docker rm -f bso-blog-production`) and that nothing is
+listening on 9009.
 
 ## What the deploy workflow does
 

@@ -73,22 +73,32 @@ NEXT_FE_SERVICE=""
 restore_upstream() {
 	cmp -s -- "$UPSTREAM_BACKUP" "$NGINX_UPSTREAM_FILE" && return 0
 	cp -- "$UPSTREAM_BACKUP" "$NGINX_UPSTREAM_FILE"
-	# Best effort: the old colour is still running, so restoring its upstream
-	# config must never leave Nginx pointing at the failed colour.
-	sudo -n "$NGINX_BIN" -t >/dev/null 2>&1 || true
-	sudo -n "$NGINX_BIN" -s reload >/dev/null 2>&1 || true
+	if ! sudo -n "$NGINX_BIN" -t >/dev/null 2>&1; then
+		printf 'ERROR: restored upstream file failed nginx -t\n' >&2
+		return 1
+	fi
+	if ! sudo -n "$NGINX_BIN" -s reload >/dev/null 2>&1; then
+		printf 'ERROR: nginx reload of the restored upstream failed\n' >&2
+		return 1
+	fi
+	return 0
 }
 
 cleanup_on_exit() {
 	local rc=$?
 	trap - EXIT
 	if (( rc != 0 )); then
-		printf '\n!! Deploy failed (exit %s); the previous colour keeps serving traffic.\n' "$rc" >&2
-		if [[ -n "$NEXT_BE_SERVICE" && -n "$NEXT_FE_SERVICE" ]]; then
-			compose stop "$NEXT_BE_SERVICE" "$NEXT_FE_SERVICE" >/dev/null 2>&1 || true
+		printf '\n!! Deploy failed (exit %s).\n' "$rc" >&2
+		local stop_candidate=1
+		if (( SWITCHED == 1 )); then
+			# The new colour is verified and live; never stop it on a later error.
+			stop_candidate=0
+		elif ! restore_upstream; then
+			printf '!! Could not confirm nginx rollback; keeping the new colour running.\n' >&2
+			stop_candidate=0
 		fi
-		if (( SWITCHED == 0 )); then
-			restore_upstream
+		if (( stop_candidate == 1 )) && [[ -n "$NEXT_BE_SERVICE" && -n "$NEXT_FE_SERVICE" ]]; then
+			compose stop "$NEXT_BE_SERVICE" "$NEXT_FE_SERVICE" >/dev/null 2>&1 || true
 		fi
 	fi
 	rm -f -- "$UPSTREAM_BACKUP"
@@ -117,7 +127,7 @@ fi
 
 # Refuse to silently discard server-side edits to tracked files.
 if git -C "$DEPLOY_DIR" rev-parse --verify HEAD >/dev/null 2>&1; then
-	if [[ "$ALLOW_DIRTY" != "1" ]] && ! git -C "$DEPLOY_DIR" diff --quiet -- .; then
+	if [[ "$ALLOW_DIRTY" != "1" ]] && ! git -C "$DEPLOY_DIR" diff --quiet HEAD -- .; then
 		die "$DEPLOY_DIR has local changes to tracked files; commit them or set ALLOW_DIRTY=1"
 	fi
 fi

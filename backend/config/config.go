@@ -32,6 +32,7 @@ type Config struct {
 	RedisExternalPort  string
 	AIHost             string
 	AIModel            string
+	AIEmbeddingModel   string
 	AIAPIKey           string
 	AISelfHost         string
 	AIMaxTokens        string
@@ -96,6 +97,7 @@ func LoadConfig() Config {
 		RedisExternalPort:  os.Getenv("REDIS_EXTERNAL_PORT"),
 		AIHost:             os.Getenv("AI_HOST"),
 		AIModel:            os.Getenv("AI_MODEL"),
+		AIEmbeddingModel:   os.Getenv("AI_EMBEDDING_MODEL"),
 		AIAPIKey:           os.Getenv("AI_API_KEY"),
 		AISelfHost:         os.Getenv("AI_SELF_HOST"),
 		AIMaxTokens:        os.Getenv("AI_MAX_TOKENS"),

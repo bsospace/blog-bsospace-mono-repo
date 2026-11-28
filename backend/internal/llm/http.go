@@ -19,23 +19,29 @@ import (
 // endpoint, selected by AI_HOST / AI_SELF_HOST / AI_MODEL / AI_API_KEY.
 // It replaces the previous AWS Bedrock client; no AWS SDK is required.
 type HTTPLLM struct {
-	host     string
-	model    string
-	apiKey   string
-	selfHost bool
-	client   *http.Client
+	host           string
+	model          string
+	embeddingModel string
+	apiKey         string
+	selfHost       bool
+	client         *http.Client
 }
 
 func NewHTTPLLM(cfg config.Config) *HTTPLLM {
 	host := strings.TrimRight(cfg.AIHost, "/")
 	selfHost := cfg.AISelfHost == "true" ||
 		strings.Contains(strings.ToLower(host), "ollama")
+	embeddingModel := cfg.AIEmbeddingModel
+	if embeddingModel == "" {
+		embeddingModel = cfg.AIModel
+	}
 	return &HTTPLLM{
-		host:     host,
-		model:    cfg.AIModel,
-		apiKey:   cfg.AIAPIKey,
-		selfHost: selfHost,
-		client:   &http.Client{Timeout: 5 * time.Minute},
+		host:           host,
+		model:          cfg.AIModel,
+		embeddingModel: embeddingModel,
+		apiKey:         cfg.AIAPIKey,
+		selfHost:       selfHost,
+		client:         &http.Client{Timeout: 5 * time.Minute},
 	}
 }
 
@@ -112,6 +118,9 @@ func (h *HTTPLLM) StreamChatCompletion(
 		if json.Unmarshal([]byte(line), &chunk) != nil {
 			continue
 		}
+		if providerErr := chunkError(chunk); providerErr != "" {
+			return full.String(), fmt.Errorf("AI provider error: %s", providerErr)
+		}
 		text := chunkText(chunk)
 		if text != "" {
 			full.WriteString(text)
@@ -124,6 +133,22 @@ func (h *HTTPLLM) StreamChatCompletion(
 		return full.String(), fmt.Errorf("read chat stream: %w", err)
 	}
 	return full.String(), nil
+}
+
+func chunkError(chunk map[string]any) string {
+	e, ok := chunk["error"]
+	if !ok {
+		return ""
+	}
+	switch v := e.(type) {
+	case string:
+		return v
+	case map[string]any:
+		if s, ok := v["message"].(string); ok {
+			return s
+		}
+	}
+	return fmt.Sprintf("%v", e)
 }
 
 func chunkText(chunk map[string]any) string {
@@ -158,10 +183,10 @@ func (h *HTTPLLM) GenerateEmbedding(ctx context.Context, text string) ([]float32
 	}
 
 	url := h.host + "/v1/embeddings"
-	payload := map[string]any{"model": h.model, "input": text}
+	payload := map[string]any{"model": h.embeddingModel, "input": text}
 	if h.selfHost {
 		url = h.host + "/api/embeddings"
-		payload = map[string]any{"model": h.model, "prompt": text}
+		payload = map[string]any{"model": h.embeddingModel, "prompt": text}
 	}
 
 	body, err := json.Marshal(payload)

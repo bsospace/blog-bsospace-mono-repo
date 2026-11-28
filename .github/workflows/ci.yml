@@ -1,9 +1,10 @@
 name: CI
 
-# Long jobs run on the chichi runner pool (10 runners, isolated from
-# production). The two docker jobs (image build, gitleaks) run on
-# tangloaddd-runner because the chichi runner user cannot access the docker
-# socket. The production deploy also stays on tangloaddd-runner.
+# Long jobs and the secret scan run on the chichi runner pool (10 runners,
+# isolated from production). The docker image build runs on tangloaddd-runner,
+# but only for pushes to master: a fork pull request can edit this workflow file
+# and remove an in-file guard, so no pull_request job may target that runner.
+# The production deploy also stays on tangloaddd-runner.
 #
 # SECURITY: this repository is public. Self-hosted runners must never execute
 # pull-request code from forks - that would let anyone run arbitrary code on the
@@ -63,11 +64,10 @@ jobs:
 
   backend-image:
     name: Backend image build
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
-    # chichi runners have docker installed but the runner user cannot access the
-    # socket; the image build is short, so it runs on the production runner.
+    # Docker-socket jobs must never run for pull_request: a fork can edit this
+    # workflow file and remove any in-file guard. Master pushes are trusted and
+    # the production deploy builds the image anyway.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: [self-hosted, Linux, tangloaddd-runner]
     timeout-minutes: 30
     steps:
@@ -111,6 +111,9 @@ jobs:
       - name: Type check
         run: pnpm type-check
 
+      - name: Test
+        run: pnpm test -- --ci
+
       - name: Build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
@@ -135,8 +138,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    # Same docker-socket limitation as backend-image; this job is ~20s.
-    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    # Binary, not docker: chichi runners cannot access the docker socket.
+    runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -144,7 +147,13 @@ jobs:
           fetch-depth: 0
           clean: true
 
-      - name: gitleaks
+      - name: Install gitleaks (pinned)
         run: |
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
-            detect --source=/repo --config=/repo/.gitleaks.toml --redact --verbose
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz \
+            | tar -xz -C /tmp gitleaks
+
+      - name: Scan history
+        run: /tmp/gitleaks detect --source=. --config=.gitleaks.toml --redact --verbose
+
+      - name: Scan working tree
+        run: /tmp/gitleaks dir . --config=.gitleaks.toml --redact --verbose

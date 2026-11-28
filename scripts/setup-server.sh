@@ -37,6 +37,11 @@ else
 	log "WARNING: no .env found; copy the production .env to $DEPLOY_DIR/.env before deploying"
 fi
 
+if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx 'bso-blog-production'; then
+	log "WARNING: the legacy container bso-blog-production still exists and may hold port 9009."
+	log "         Remove it before the first blue/green deploy: docker rm -f bso-blog-production"
+fi
+
 log "Creating $NGINX_UPSTREAM"
 if [[ ! -f "$NGINX_UPSTREAM" ]]; then
 	cat >"$NGINX_UPSTREAM" <<'EOF'

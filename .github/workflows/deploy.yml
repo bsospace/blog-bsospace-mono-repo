@@ -2,15 +2,14 @@ name: Deploy production (self-hosted)
 
 # Public repository rules:
 #   - deploys only the exact commit that passed CI on master
+#   - no manual dispatch: a deploy always follows a successful CI run
 #   - never runs for pull_request
-#   - manual dispatch is restricted to refs/heads/master
 #   - no secrets in this workflow: the server keeps its own .env
 on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
     branches: [master]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,11 +23,9 @@ jobs:
     name: Deploy on tangloaddd
     if: >-
       github.repository == 'bsospace/blog-bsospace-mono-repo' &&
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' ||
-       github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == 'master' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: [self-hosted, Linux, tangloaddd-runner]
     environment: production
     timeout-minutes: 45
@@ -44,11 +41,11 @@ jobs:
         env:
           DEPLOY_DIR: /home/runner/blog-bsospace
           REPO_URL: https://github.com/bsospace/blog-bsospace-mono-repo.git
-          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: bash scripts/deploy-selfhosted.sh
 
       - name: Report deployed commit
         if: success()
         env:
-          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: echo "Deployed ${TARGET_SHA}"
