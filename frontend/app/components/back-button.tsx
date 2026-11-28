@@ -1,3 +1,5 @@
+import { buttonMotion } from "@/lib/button-styles";
+
 const BackButton = () => {
     const handleBack = () => {
         if (typeof window !== 'undefined') {
@@ -8,7 +10,7 @@ const BackButton = () => {
     return (
         <button
             onClick={handleBack}
-            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-600 transition-all"
+            className={`px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 ${buttonMotion} rounded-full`}
         >
             Back
         </button>

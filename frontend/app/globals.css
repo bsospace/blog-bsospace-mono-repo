@@ -1021,3 +1021,29 @@ td {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Seasonal decorations (see app/components/season-decorations.tsx) */
+@keyframes season-float-up {
+  0% { transform: translateY(15vh) scale(0.9); opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 0.9; }
+  100% { transform: translateY(-110vh) scale(1.15); opacity: 0; }
+}
+
+@keyframes season-fall-down {
+  0% { transform: translateY(-15vh); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(110vh); opacity: 0; }
+}
+
+@keyframes season-firework {
+  0% { transform: scale(0.2); opacity: 0; }
+  20% { opacity: 1; }
+  70% { opacity: 0.8; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+@keyframes season-drift {
+  from { transform: translateX(-20px); }
+  to { transform: translateX(20px); }
+}

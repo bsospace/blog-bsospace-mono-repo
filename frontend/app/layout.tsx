@@ -6,6 +6,9 @@ import Layout from "./components/layout";
 import { AuthProvider } from "./contexts/auth-context";
 import Providers from "./components/providers";
 import envConfig from "./configs/env-config";
+import { getSeason } from "./configs/seasons";
+
+const season = getSeason();
 
 // const inter = Inter({ subsets: ["latin"] });
 import { Toaster } from "@/components/ui/toaster"
@@ -78,11 +81,11 @@ export const metadata: Metadata = {
     siteName: `${envConfig.organizationName} Blog`,
     images: [
       {
-        url: `${envConfig.domain}/logo.webp`,
+        url: `${envConfig.domain}/api/og`,
         width: 1200,
         height: 630,
-        alt: "BSO Blog - Software Engineering Knowledge Hub",
-        type: "image/webp",
+        alt: season.ogAlt,
+        type: "image/png",
       },
     ],
   },
@@ -91,7 +94,7 @@ export const metadata: Metadata = {
     title: "BSO Blog - Software Engineering Knowledge Hub",
     description:
       "BSO Blog is a collaborative blogging platform created by Software Engineering students, aimed at sharing knowledge, cutting-edge techniques, and real-world experiences.",
-    images: [`${envConfig.domain}/logo.webp`],
+    images: [`${envConfig.domain}/api/og`],
     creator: "@bsospace", // Add your Twitter handle
     site: "@bsospace", // Add your Twitter handle
   },

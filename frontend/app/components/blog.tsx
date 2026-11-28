@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Post } from "../interfaces";
 import { FiBookmark, FiClock, FiEye, FiHeart, FiMessageCircle, FiCpu } from "react-icons/fi";
 import { formatRelativeTime } from "@/lib/utils";
+import { buttonHover } from "@/lib/button-styles";
 import Image from "next/image";
 
 const BlogCard = ({ post }
@@ -68,7 +69,7 @@ const BlogCard = ({ post }
           </div>
 
           {/* Bookmark with tech styling */}
-          <button className="absolute top-3 right-3 bg-black/50 backdrop-blur-md p-1.5 rounded-lg border border-orange-500/30 opacity-0 group-hover:opacity-100 transition-all duration-300 hover:bg-orange-500/20">
+          <button className={`absolute top-3 right-3 bg-black/50 backdrop-blur-md p-1.5 border border-orange-500/30 opacity-0 group-hover:opacity-100 ${buttonHover}`}>
             <FiBookmark className="w-3.5 h-3.5 text-orange-400" />
           </button>
         </div>

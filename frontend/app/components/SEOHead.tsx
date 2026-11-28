@@ -23,7 +23,7 @@ export default function SEOHead({
   title,
   description,
   keywords = [],
-  image = `${envConfig.domain}/blog-image.webp`,
+  image = `${envConfig.domain}/api/og`,
   url,
   type = 'website',
   author,
