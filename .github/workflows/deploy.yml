@@ -33,10 +33,12 @@ jobs:
     environment: production
     timeout-minutes: 45
     steps:
+      # Check out the trusted default branch only. The tested SHA is passed to
+      # the deploy script via TARGET_SHA and fetched by git there, so this job
+      # never checks out workflow_run.head_sha with elevated privileges.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Blue/green deploy
         env:
