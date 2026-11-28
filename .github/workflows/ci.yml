@@ -1,0 +1,124 @@
+name: CI
+
+# This repository is public. CI runs only on GitHub-hosted runners and uses no
+# secrets, so pull requests from forks can never reach the production server.
+# Deployment is a separate workflow that only runs on push to master.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        run: go build ./cmd/server
+
+      - name: govulncheck (advisory)
+        continue-on-error: true
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  backend-image:
+    name: Backend image build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Proves the production Dockerfile builds from a clean clone (it must not
+      # depend on server-only files such as .env).
+      - name: Build image
+        run: docker build -f backend/Dockerfile.prod -t blog-backend:ci backend
+
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.14.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --strict-peer-dependencies=false
+
+      - name: Type check
+        run: pnpm type-check
+
+      - name: Lint (advisory)
+        continue-on-error: true
+        run: pnpm lint
+
+      - name: Build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_BASE_URL: https://blog-api.bsospace.com
+          NEXT_PUBLIC_OPENID_API_URL: https://auth.bsospace.com
+          NEXT_PUBLIC_CALLBACK_URL: https://blog.bsospace.com/auth/callback
+          NEXT_PUBLIC_WS_URL: wss://blog-api.bsospace.com/api/v1/ws
+          NEXT_PUBLIC_DOMAIN: https://blog.bsospace.com
+          NEXT_PUBLIC_EMAIL: ci@bsospace.com
+          NEXT_PUBLIC_ORGANIZATION_NAME: BSO Space
+          NEXT_PUBLIC_IMAGE_SERVICE_URL: https://image-service.bsospace.com
+          NEXT_PUBLIC_PROXY_URL: https://image.posyayee.shop
+          NEXT_PUBLIC_CONTACT_PERSON_NAME: CI
+        run: pnpm build
+
+      - name: Dependency audit (advisory)
+        continue-on-error: true
+        run: pnpm audit --audit-level high
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Public repo: this is advisory until the historical baseline is clean.
+      - name: gitleaks
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+            detect --source=/repo --redact --verbose

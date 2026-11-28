@@ -1,0 +1,84 @@
+# CI/CD and blue/green deployment
+
+This repository is **public**. Treat every workflow file, log line and build
+file as world-readable.
+
+## Rules for this repo
+
+- CI (`.github/workflows/ci.yml`) runs **only on GitHub-hosted runners**, uses
+  no secrets, and runs for every pull request (including forks).
+- Deploy (`.github/workflows/deploy.yml`) runs **only** on `push` to `master`,
+  never on `pull_request`, on the self-hosted org runner
+  `tangloaddd-runner`.
+- Secrets live on the server in `/home/runner/blog-bsospace/.env`. They are
+  never stored in GitHub secrets, git, Docker images or logs.
+- `.env*` is gitignored and `.dockerignore`d. `backend/Dockerfile.prod` must
+  never `COPY .env`.
+
+## Colours
+
+| colour | frontend | backend | compose services |
+| --- | --- | --- | --- |
+| blue | `127.0.0.1:9009` | `127.0.0.1:8088` | `frontend`, `backend` |
+| green | `127.0.0.1:9010` | `127.0.0.1:8089` | `frontend-green`, `backend-green` |
+
+Nginx selects the live colour from `/etc/nginx/conf.d/blog-upstream.conf`:
+
+```nginx
+upstream blog_frontend { server 127.0.0.1:9009; keepalive 32; }
+upstream blog_backend  { server 127.0.0.1:8088; keepalive 32; }
+```
+
+## Deploy flow
+
+`scripts/deploy-selfhosted.sh`:
+
+1. fetches `master` into `/home/runner/blog-bsospace` (untracked `.env` kept),
+2. builds `blog-backend:<sha>` and `blog-frontend:<sha>`,
+3. reads the active colour from the nginx upstream file,
+4. starts the **inactive** colour and waits for `/health` and `/home`,
+5. rewrites the upstream file to the new colour and reloads nginx,
+6. stops the previous colour.
+
+If any health check fails, the new colour is stopped and the previous one keeps
+serving traffic.
+
+## One-time server setup
+
+Run once as root on `tangloaddd`:
+
+```bash
+sudo bash scripts/setup-server.sh
+```
+
+It creates the deploy directory, the nginx upstream file, points the blog
+vhosts at `blog_frontend` / `blog_backend`, and grants the runner passwordless
+`nginx -t` / `nginx -s reload`. It copies the existing production `.env` from
+the legacy checkout when one is not present yet.
+
+Required runner labels: `self-hosted`, `Linux`, `tangloaddd-runner`.
+
+## Rollback
+
+The previous colour is stopped, not deleted. To roll back quickly:
+
+```bash
+cd /home/runner/blog-bsospace
+git reset --hard <previous-sha>
+# point nginx back at the old colour
+sudo sed -i 's/127.0.0.1:9010/127.0.0.1:9009/; s/127.0.0.1:8089/127.0.0.1:8088/' /etc/nginx/conf.d/blog-upstream.conf
+sudo nginx -t && sudo nginx -s reload
+```
+
+Or re-run the deploy workflow manually after reverting the commit on `master`.
+
+## Manual deploy
+
+```bash
+cd /home/runner/blog-bsospace
+REPO_URL=https://github.com/bsospace/blog-bsospace-mono-repo.git \
+  bash scripts/deploy-selfhosted.sh
+```
+
+`FORCE_DEPLOY=1` is accepted by the workflow input and rebuilds the inactive
+colour regardless of change detection.

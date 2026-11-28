@@ -1,0 +1,45 @@
+name: Deploy production (self-hosted)
+
+# Public repository rules:
+#   - deploy only from master, never from pull_request
+#   - the self-hosted runner is never exposed to fork PR code
+#   - no secrets in this workflow: the server keeps its own .env
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild and redeploy the inactive colour even without changes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blog-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy on tangloaddd
+    if: github.repository == 'bsospace/blog-bsospace-mono-repo'
+    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Blue/green deploy
+        env:
+          DEPLOY_DIR: /home/runner/blog-bsospace
+          REPO_URL: https://github.com/bsospace/blog-bsospace-mono-repo.git
+          FORCE_DEPLOY: ${{ inputs.force && '1' || '0' }}
+        run: bash scripts/deploy-selfhosted.sh
+
+      - name: Report deployed commit
+        if: success()
+        run: echo "Deployed ${{ github.sha }}"

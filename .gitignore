@@ -1,2 +1,7 @@
 .env
+.env.*
+!.env.example
 .VSCodeCounter
+backend/cmd/server/logs/
+backend/logs/
+*.log
