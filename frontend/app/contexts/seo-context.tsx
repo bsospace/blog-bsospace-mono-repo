@@ -18,7 +18,7 @@ interface SEOProps {
 const defaultSEO: SEOProps = {
     title: 'BSO Blog',
     description: 'BSO Blog is a collaborative blogging platform created by Software Engineering students, aimed at sharing knowledge, cutting-edge techniques, and real-world experiences in software development, programming, and technology.',
-    image: '/favicon.ico',
+    image: '/api/og',
     url: envConfig.domain,
     keywords: 'BSO, Blog, Software Engineering, Dev, บทความเทคโนโลยี',
     author: `${envConfig.organizationName} Team`,

@@ -12,6 +12,7 @@ import { ChevronDown, LogOut, Notebook, SquarePen, User, UserCircle } from "luci
 import { getnerateId } from "@/lib/utils";
 import { FiCode, FiCpu } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
+import { buttonHover } from "@/lib/button-styles";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,7 +49,7 @@ const ProfileButton = ({
   user: any;
   isOpen: boolean;
 }) => (
-  <div className="flex items-center gap-2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-200 group">
+  <div className={`flex items-center gap-2 p-1.5 ${buttonHover} group`}>
     {isLoggedIn && user ? (
       <>
         <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-white dark:border-gray-700 shadow-sm ring-2 ring-orange-100 dark:ring-orange-900/20 group-hover:ring-orange-200 dark:group-hover:ring-orange-800 transition-all duration-200">
@@ -141,7 +142,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   href="https://github.com/bsospace"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-orange-500 no-underline transition-colors duration-200"
+                  className={`${buttonHover} px-3 py-1.5 no-underline`}
                 >
                   GitHub
                 </a>
@@ -149,7 +150,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   href="https://www.youtube.com/@bsospace"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-orange-500 no-underline transition-colors duration-200"
+                  className={`${buttonHover} px-3 py-1.5 no-underline`}
                 >
                   YouTube
                 </a>
@@ -162,7 +163,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               {/* Profile Dropdown */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button className="flex items-center gap-2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-opacity-50 group">
+                  <button className={`flex items-center gap-2 p-1.5 ${buttonHover} focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-opacity-50 group`}>
                     {isLoggedIn && user ? (
                       <>
                         <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-white dark:border-gray-700 shadow-sm ring-2 ring-orange-100 dark:ring-orange-900/20 group-hover:ring-orange-200 dark:group-hover:ring-orange-800 transition-all duration-200">
@@ -209,7 +210,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <DropdownMenuItem asChild>
                           <Link
                             href={`/w/${getnerateId()}`}
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                            className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                           >
                             <SquarePen className="w-5 h-5 text-orange-500 group-hover:scale-110 transition-transform" />
                             <span className="font-medium">Write story</span>
@@ -219,7 +220,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <DropdownMenuItem asChild>
                           <Link
                             href="/w"
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                            className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                           >
                             <Notebook className="w-5 h-5 text-blue-500 group-hover:scale-110 transition-transform" />
                             <span className="font-medium">My stories</span>
@@ -229,7 +230,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <DropdownMenuItem asChild>
                           <Link
                             href={`/@${user.username}`}
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                            className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                           >
                             <UserCircle className="w-5 h-5 text-green-500 group-hover:scale-110 transition-transform" />
                             <span className="font-medium">Profile</span>
@@ -241,7 +242,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         
                         <DropdownMenuItem 
                           onClick={handleLogout}
-                          className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-600 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-all duration-200 group cursor-pointer"
+                          className={`flex items-center gap-3 px-3 py-2.5 text-sm text-red-600 dark:text-red-400 ${buttonHover} group`}
                         >
                           <LogOut className="w-5 h-5 group-hover:scale-110 transition-transform" />
                           <span className="font-medium">Sign out</span>
@@ -260,7 +261,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                           <DropdownMenuItem asChild>
                             <Link
                               href={`/w/${getnerateId()}`}
-                              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-orange-50 dark:hover:bg-blue-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                              className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                             >
                               <SquarePen className="w-5 h-5 text-orange-500 group-hover:scale-110 transition-transform" />
                               <span className="font-medium">Write story</span>
@@ -270,7 +271,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                           <DropdownMenuItem asChild>
                             <Link
                               href="/w"
-                              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all duration-200 text-gray-400 dark:text-gray-600 cursor-not-allowed group"
+                              className="flex items-center gap-3 px-3 py-2.5 rounded-full text-gray-400 dark:text-gray-600 cursor-not-allowed group"
                               onClick={(e) => e.preventDefault()}
                             >
                               <Notebook className="w-5 h-5 text-blue-400 group-hover:scale-110 transition-transform" />
@@ -281,7 +282,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                           <DropdownMenuItem asChild>
                             <Link
                               href=""
-                              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/20 transition-all duration-200 text-gray-400 dark:text-gray-600 cursor-not-allowed group"
+                              className="flex items-center gap-3 px-3 py-2.5 rounded-full text-gray-400 dark:text-gray-600 cursor-not-allowed group"
                               onClick={(e) => e.preventDefault()}
                             >
                               <UserCircle className="w-5 h-5 text-green-400 group-hover:scale-110 transition-transform" />
@@ -292,7 +293,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         
                         <Button 
                           variant="default" 
-                          className="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-2.5 rounded-lg transition-all duration-200 transform hover:scale-105" 
+                          className="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-2.5" 
                           onClick={() => {
                             window.location.href = "/auth/login";
                           }}
@@ -311,7 +312,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <ThemeSwitcher />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button className="flex items-center gap-2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-opacity-50 group">
+                  <button className={`flex items-center gap-2 p-1.5 ${buttonHover} focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-opacity-50 group`}>
                     {isLoggedIn && user ? (
                       <>
                         <div className="w-7 h-7 rounded-full overflow-hidden border-2 border-white dark:border-gray-700 shadow-sm ring-2 ring-orange-100 dark:ring-orange-900/20 group-hover:ring-orange-200 dark:group-hover:ring-orange-800 transition-all duration-200">
@@ -358,7 +359,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <DropdownMenuItem asChild>
                           <Link
                             href={`/w/${getnerateId()}`}
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                            className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                           >
                             <SquarePen className="w-5 h-5 text-orange-500 group-hover:scale-110 transition-transform" />
                             <span className="font-medium">Write story</span>
@@ -368,7 +369,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <DropdownMenuItem asChild>
                           <Link
                             href="/w"
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                            className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                           >
                             <Notebook className="w-5 h-5 text-blue-500 group-hover:scale-110 transition-transform" />
                             <span className="font-medium">My stories</span>
@@ -378,7 +379,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <DropdownMenuItem asChild>
                           <Link
                             href={`/@${user.username}`}
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                            className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                           >
                             <UserCircle className="w-5 h-5 text-green-500 group-hover:scale-110 transition-transform" />
                             <span className="font-medium">Profile</span>
@@ -390,7 +391,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         
                         <DropdownMenuItem 
                           onClick={handleLogout}
-                          className="flex items-center gap-3 px-3 py-2.5 text-sm text-red-600 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-all duration-200 group cursor-pointer"
+                          className={`flex items-center gap-3 px-3 py-2.5 text-sm text-red-600 dark:text-red-400 ${buttonHover} group`}
                         >
                           <LogOut className="w-5 h-5 group-hover:scale-110 transition-transform" />
                           <span className="font-medium">Sign out</span>
@@ -409,7 +410,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                           <DropdownMenuItem asChild>
                             <Link
                               href={`/w/${getnerateId()}`}
-                              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-orange-50 dark:hover:bg-blue-900/20 transition-all duration-200 text-gray-700 dark:text-gray-300 group cursor-pointer"
+                              className={`flex items-center gap-3 px-3 py-2.5 ${buttonHover} text-gray-700 dark:text-gray-300 group`}
                             >
                               <SquarePen className="w-5 h-5 text-orange-500 group-hover:scale-110 transition-transform" />
                               <span className="font-medium">Write story</span>
@@ -419,7 +420,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                           <DropdownMenuItem asChild>
                             <Link
                               href="/w"
-                              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all duration-200 text-gray-400 dark:text-gray-600 cursor-not-allowed group"
+                              className="flex items-center gap-3 px-3 py-2.5 rounded-full text-gray-400 dark:text-gray-600 cursor-not-allowed group"
                               onClick={(e) => e.preventDefault()}
                             >
                               <Notebook className="w-5 h-5 text-blue-400 group-hover:scale-110 transition-transform" />
@@ -430,7 +431,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                           <DropdownMenuItem asChild>
                             <Link
                               href=""
-                              className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/20 transition-all duration-200 text-gray-400 dark:text-gray-600 cursor-not-allowed group"
+                              className="flex items-center gap-3 px-3 py-2.5 rounded-full text-gray-400 dark:text-gray-600 cursor-not-allowed group"
                               onClick={(e) => e.preventDefault()}
                             >
                               <UserCircle className="w-5 h-5 text-green-400 group-hover:scale-110 transition-transform" />
@@ -441,7 +442,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         
                         <Button 
                           variant="default" 
-                          className="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-2.5 rounded-lg transition-all duration-200 transform hover:scale-105" 
+                          className="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-2.5" 
                           onClick={() => {
                             window.location.href = "/auth/login";
                           }}

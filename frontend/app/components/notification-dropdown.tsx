@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Bell, X, Loader2 } from "lucide-react";
 import { useWebSocket } from "../contexts/use-web-socket";
 import { axiosInstance } from "../../lib/api";
+import { buttonHover } from "@/lib/button-styles";
 import { useAuth } from "../contexts/auth-context";
 import { Notification } from '../interfaces/index';
 
@@ -236,7 +237,7 @@ export default function NotificationDropdown({ className = "" }: NotificationDro
     <div className={`relative ${className}`} ref={dropdownRef}>
       <button
         onClick={toggleDropdown}
-        className="relative p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors focus:outline-none focus:ring-2 focus:ring-[#fb923c] focus:ring-opacity-50"
+        className={`relative p-2 ${buttonHover} focus:outline-none focus:ring-2 focus:ring-[#fb923c] focus:ring-opacity-50`}
         aria-expanded={isOpen}
         aria-haspopup="true"
         aria-label="การแจ้งเตือน"
@@ -257,7 +258,7 @@ export default function NotificationDropdown({ className = "" }: NotificationDro
               {unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
-                  className="text-sm text-[#fb923c] hover:text-[#ea580c]"
+                  className={`text-sm text-[#fb923c] ${buttonHover} px-2 py-1`}
                 >
                   อ่านทั้งหมด
                 </button>
@@ -295,7 +296,7 @@ export default function NotificationDropdown({ className = "" }: NotificationDro
                           e.stopPropagation();
                           removeNotification(n.id);
                         }}
-                        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700"
+                        className={`absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 ${buttonHover}`}
                       >
                         <X className="w-3 h-3 text-gray-500" />
                       </button>

@@ -4,6 +4,7 @@ import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
 import { MoonIcon } from "./moon-icon";
 import { SunIcon } from "./sun-icon";
+import { buttonHover } from "@/lib/button-styles";
 
 export default function ThemeSwitcher() {
   const { theme, setTheme } = useTheme();
@@ -17,15 +18,23 @@ export default function ThemeSwitcher() {
   return (
     <div className="flex items-center space-x-2">
       {theme === "dark" ? (
-        <MoonIcon
+        <button
+          type="button"
           onClick={() => setTheme("light")}
-          className="w-6 h-6 text-white ml-2 cursor-pointer hover:scale-105 transition-transform"
-        />
+          aria-label="Switch to light theme"
+          className={`${buttonHover} flex items-center justify-center p-1.5 ml-2`}
+        >
+          <MoonIcon className="w-5 h-5 text-white" />
+        </button>
       ) : (
-        <SunIcon
+        <button
+          type="button"
           onClick={() => setTheme("dark")}
-          className="w-6 h-6 text-yellow-500 ml-2 cursor-pointer hover:scale-105 transition-transform"
-        />
+          aria-label="Switch to dark theme"
+          className={`${buttonHover} flex items-center justify-center p-1.5 ml-2`}
+        >
+          <SunIcon className="w-5 h-5 text-yellow-500" />
+        </button>
       )}
     </div>
   );
