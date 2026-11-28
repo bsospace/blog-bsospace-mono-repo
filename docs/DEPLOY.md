@@ -47,6 +47,22 @@ upstream blog_backend  { server 127.0.0.1:8088; keepalive 32; }
 If any health check fails, the new colour is stopped and the previous one keeps
 serving traffic.
 
+## Dependency and security cadence
+
+- `.github/dependabot.yml` schedules **daily** updates (03:00-03:30 Asia/Bangkok)
+  for npm (frontend), Go modules (backend), Dockerfiles and GitHub Actions.
+  Minor/patch updates are grouped.
+- On github.com, Dependabot's own update jobs run on GitHub-hosted
+  infrastructure; `runs-on` cannot be set in `dependabot.yml`. The PRs it opens
+  are tested by `.github/workflows/ci.yml`, which runs on the self-hosted runner
+  (fork PRs are skipped).
+- `.github/workflows/security-scan.yml` runs **daily on the self-hosted runner**
+  at 03:00 Asia/Bangkok: `govulncheck` for the backend, `pnpm audit` for the
+  frontend, and gitleaks over the working tree and full history.
+- `.gitleaks.toml` allowlists one historical SearXNG `secret_key` literal. The
+  current file reads `$SEARXNG_SECRET`; production never used the leaked value,
+  and `scripts/setup-server.sh` generates a strong secret when one is missing.
+
 ## One-time server setup
 
 Run once as root on `tangloaddd`:

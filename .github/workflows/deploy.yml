@@ -8,11 +8,6 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
-    inputs:
-      force:
-        description: Rebuild and redeploy the inactive colour even without changes
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -37,7 +32,6 @@ jobs:
         env:
           DEPLOY_DIR: /home/runner/blog-bsospace
           REPO_URL: https://github.com/bsospace/blog-bsospace-mono-repo.git
-          FORCE_DEPLOY: ${{ inputs.force && '1' || '0' }}
         run: bash scripts/deploy-selfhosted.sh
 
       - name: Report deployed commit

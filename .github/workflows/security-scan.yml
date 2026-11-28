@@ -1,0 +1,64 @@
+name: Daily security scan
+
+# Runs on the self-hosted runner every day at 03:00 Asia/Bangkok.
+# Dependabot update jobs themselves run on GitHub infrastructure (see
+# .github/dependabot.yml); this workflow is the daily on-server scan.
+
+on:
+  schedule:
+    - cron: "0 20 * * *" # 03:00 Asia/Bangkok (UTC+7)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-security-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Vulnerability and secret scan
+    if: github.repository == 'bsospace/blog-bsospace-mono-repo'
+    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          clean: true
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: govulncheck (backend)
+        working-directory: backend
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.14.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --strict-peer-dependencies=false
+
+      - name: pnpm audit (high and above)
+        working-directory: frontend
+        run: pnpm audit --audit-level high
+
+      - name: gitleaks (working tree + history)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+            detect --source=/repo --config=/repo/.gitleaks.toml --redact --verbose

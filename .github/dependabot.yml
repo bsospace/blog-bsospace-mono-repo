@@ -1,0 +1,82 @@
+# Dependency updates. Every ecosystem runs daily (Asia/Bangkok).
+#
+# Note: on github.com, Dependabot's own update jobs run on GitHub-hosted
+# infrastructure - `runs-on` is not supported in this file. The pull requests it
+# opens are validated by ci.yml, which runs on the self-hosted runner.
+#
+# Daily security scanning on the self-hosted runner lives in
+# .github/workflows/security-scan.yml.
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: daily
+      time: "03:00"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 10
+    labels: [dependencies, frontend]
+    commit-message:
+      prefix: deps
+    groups:
+      frontend-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule:
+      interval: daily
+      time: "03:10"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 10
+    labels: [dependencies, backend]
+    commit-message:
+      prefix: deps
+    groups:
+      backend-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: daily
+      time: "03:20"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: daily
+      time: "03:25"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: deps
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+      time: "03:30"
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    labels: [dependencies, ci]
+    commit-message:
+      prefix: deps
+    groups:
+      actions:
+        patterns: ["*"]
