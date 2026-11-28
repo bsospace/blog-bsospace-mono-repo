@@ -27,7 +27,8 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' ||
        github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == 'master')
+       github.event.workflow_run.head_branch == 'master' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: [self-hosted, Linux, tangloaddd-runner]
     environment: production
     timeout-minutes: 45
@@ -46,4 +47,6 @@ jobs:
 
       - name: Report deployed commit
         if: success()
-        run: echo "Deployed ${GITHUB_SHA}"
+        env:
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: echo "Deployed ${TARGET_SHA}"

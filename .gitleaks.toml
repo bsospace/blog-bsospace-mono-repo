@@ -1,17 +1,14 @@
 # Gitleaks configuration.
 #
-# The only historical finding is a generated 64-character SearXNG secret_key in
-# searxng/settings.yml. The current file reads $SEARXNG_SECRET from the
-# environment, and production never used the leaked value.
-#
-# Allowlist the two exact commits that contain the literal instead of the whole
-# file, so a future secret added to that file is still detected.
+# SearXNG was removed from the stack, but its old settings file (which contained
+# a generated 64-character secret_key) is still in public git history. Allowlist
+# only those two historical commits so a new secret anywhere is still detected.
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Historical SearXNG secret_key literal in searxng/settings.yml"
+description = "Historical SearXNG secret_key literal (searxng removed from the stack)"
 commits = [
   "c1a634458db18441f66e5dee553fac2609f60b8b",
   "206a513de77a108127c87b32058ceea8d54b2255",

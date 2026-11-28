@@ -59,9 +59,9 @@ serving traffic.
 - `.github/workflows/security-scan.yml` runs **daily on the self-hosted runner**
   at 03:00 Asia/Bangkok: `govulncheck` for the backend, `pnpm audit` for the
   frontend, and gitleaks over the working tree and full history.
-- `.gitleaks.toml` allowlists one historical SearXNG `secret_key` literal. The
-  current file reads `$SEARXNG_SECRET`; production never used the leaked value,
-  and `scripts/setup-server.sh` generates a strong secret when one is missing.
+- `.gitleaks.toml` allowlists the two historical commits that contain an old
+  SearXNG `secret_key` literal. SearXNG has been removed from the stack; the
+  allowlist is limited to those commits, not the file path.
 
 ## One-time server setup
 
@@ -81,17 +81,36 @@ Required runner labels: `self-hosted`, `Linux`, `tangloaddd-runner`.
 ## Rollback
 
 The previous colour is stopped, not deleted, so its containers still hold the
-previous image. Start them again, then point nginx back:
+previous image.
+
+1. Start the colour you are rolling **back to** and verify it:
 
 ```bash
 cd /home/runner/blog-bsospace
 
-# Start the colour that was stopped (blue shown; use the *-green names if green was stopped)
+# rolling back to blue:
 docker start blog-backend-go-app blog-frontend-nextjs-app
+curl -fsS http://127.0.0.1:8088/health
+curl -fsS http://127.0.0.1:9009/home
 
-# Point nginx back at that colour
+# rolling back to green instead:
+# docker start blog-backend-go-green blog-frontend-nextjs-green
+# curl -fsS http://127.0.0.1:8089/health
+# curl -fsS http://127.0.0.1:9010/home
+```
+
+2. Only after both checks pass, point nginx at that colour (pick the direction
+   explicitly — the sed below is not symmetric):
+
+```bash
+# blue:
 sudo sed -i 's/127.0.0.1:9010/127.0.0.1:9009/; s/127.0.0.1:8089/127.0.0.1:8088/' \
   /etc/nginx/conf.d/blog-upstream.conf
+
+# green:
+# sudo sed -i 's/127.0.0.1:9009/127.0.0.1:9010/; s/127.0.0.1:8088/127.0.0.1:8089/' \
+#   /etc/nginx/conf.d/blog-upstream.conf
+
 sudo nginx -t && sudo nginx -s reload
 ```
 

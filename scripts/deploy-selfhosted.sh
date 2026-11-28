@@ -139,10 +139,9 @@ export IMAGE_TAG="$TAG"
 compose config --quiet
 
 # Make sure the data services exist and that any compose-level change (for
-# example the loopback port binding or a rotated SEARXNG_SECRET) is applied.
-# No-op when already current.
-log "Ensuring db/redis/searxng"
-compose up -d db redis searxng
+# example the loopback port binding) is applied. No-op when already current.
+log "Ensuring db/redis"
+compose up -d db redis
 
 log "Building images for $TAG"
 compose build backend frontend

@@ -37,34 +37,6 @@ else
 	log "WARNING: no .env found; copy the production .env to $DEPLOY_DIR/.env before deploying"
 fi
 
-# Rotate the SearXNG secret once. The historical value was committed to a public
-# repository, and compose would otherwise fall back to "default".
-if [[ -f "$DEPLOY_DIR/.env" && ! -f "$DEPLOY_DIR/.searxng-secret-rotated" ]]; then
-	log "Generating a new SEARXNG_SECRET"
-	secret="$(openssl rand -hex 32)"
-	python3 - "$DEPLOY_DIR/.env" "$secret" <<'PY'
-import pathlib, sys
-
-path = pathlib.Path(sys.argv[1])
-secret = sys.argv[2]
-lines = path.read_text().splitlines()
-out = []
-replaced = False
-for line in lines:
-    if line.startswith("SEARXNG_SECRET="):
-        out.append(f"SEARXNG_SECRET={secret}")
-        replaced = True
-    else:
-        out.append(line)
-if not replaced:
-    out.append("")
-    out.append(f"SEARXNG_SECRET={secret}")
-path.write_text("\n".join(out) + "\n")
-PY
-	touch "$DEPLOY_DIR/.searxng-secret-rotated"
-	chown "$DEPLOY_USER:$DEPLOY_GROUP" "$DEPLOY_DIR/.searxng-secret-rotated"
-fi
-
 log "Creating $NGINX_UPSTREAM"
 if [[ ! -f "$NGINX_UPSTREAM" ]]; then
 	cat >"$NGINX_UPSTREAM" <<'EOF'
@@ -98,16 +70,20 @@ for old, new in replacements.items():
         text = text.replace(old, new)
         changed = True
 
+# Both targets must be present before we write; a half-rewritten vhost would
+# keep sending half the traffic to a stopped colour.
+missing = [new for new in replacements.values() if new not in text]
+if missing:
+    sys.exit(
+        f"{path} is missing upstream targets: {', '.join(missing)}; "
+        "update the blog proxy_pass lines to http://blog_frontend / http://blog_backend"
+    )
+
 if changed:
     path.write_text(text)
     print("vhost updated")
-elif "proxy_pass http://blog_frontend;" in text and "proxy_pass http://blog_backend;" in text:
-    print("vhost already uses upstreams")
 else:
-    sys.exit(
-        "could not find the blog proxy_pass lines in "
-        f"{path}; update them to http://blog_frontend / http://blog_backend manually"
-    )
+    print("vhost already uses upstreams")
 PY
 
 log "Granting '$DEPLOY_USER' passwordless nginx reload"

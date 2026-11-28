@@ -71,7 +71,7 @@ var asynqSet = wire.NewSet(
 
 var aiSet = wire.NewSet(ai.NewAgentIntentClassifier)
 
-var llmSet = wire.NewSet(llm.NewBedrockLLM, wire.Bind(new(llm.LLM), new(*llm.BedrockLLM)))
+var llmSet = wire.NewSet(llm.NewHTTPLLM, wire.Bind(new(llm.LLM), new(*llm.HTTPLLM)))
 
 func NewCacheService(redisClient *redis.Client, redisTTL time.Duration) cache.ServiceInterface {
 	return cache.NewService(redisClient, redisTTL)
