@@ -5,11 +5,15 @@ file as world-readable.
 
 ## Rules for this repo
 
-- CI (`.github/workflows/ci.yml`) runs **only on GitHub-hosted runners**, uses
-  no secrets, and runs for every pull request (including forks).
+- CI (`.github/workflows/ci.yml`) runs on the self-hosted org runner
+  `tangloaddd-runner`, the same host that serves production.
+- Because the repository is public, **every CI job skips fork pull requests**
+  (`github.event.pull_request.head.repo.full_name == github.repository`).
+  Fork PRs therefore get no CI; a maintainer can push the branch into this
+  repository to run it. This prevents untrusted code from executing on a host
+  with docker (root-equivalent) access.
 - Deploy (`.github/workflows/deploy.yml`) runs **only** on `push` to `master`,
-  never on `pull_request`, on the self-hosted org runner
-  `tangloaddd-runner`.
+  never on `pull_request`.
 - Secrets live on the server in `/home/runner/blog-bsospace/.env`. They are
   never stored in GitHub secrets, git, Docker images or logs.
 - `.env*` is gitignored and `.dockerignore`d. `backend/Dockerfile.prod` must

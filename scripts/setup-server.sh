@@ -34,6 +34,11 @@ else
 	log "WARNING: no .env found; copy the production .env to $DEPLOY_DIR/.env before deploying"
 fi
 
+if [[ -f "$DEPLOY_DIR/.env" ]] && ! grep -q '^SEARXNG_SECRET=' "$DEPLOY_DIR/.env"; then
+	log "Generating a strong SEARXNG_SECRET (compose would otherwise default to 'default')"
+	printf '\nSEARXNG_SECRET=%s\n' "$(openssl rand -hex 32)" >>"$DEPLOY_DIR/.env"
+fi
+
 log "Creating $NGINX_UPSTREAM"
 if [[ ! -f "$NGINX_UPSTREAM" ]]; then
 	cat >"$NGINX_UPSTREAM" <<'EOF'

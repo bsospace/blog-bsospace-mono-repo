@@ -1,8 +1,11 @@
 name: CI
 
-# This repository is public. CI runs only on GitHub-hosted runners and uses no
-# secrets, so pull requests from forks can never reach the production server.
-# Deployment is a separate workflow that only runs on push to master.
+# Runs on the org self-hosted runner (the same host that serves production).
+#
+# SECURITY: this repository is public. Self-hosted runners must never execute
+# pull-request code from forks - that would let anyone run arbitrary code on the
+# production host, which has docker (root-equivalent) access. Every job is
+# therefore gated to skip fork PRs. Same-repo branches and pushes run normally.
 
 on:
   pull_request:
@@ -19,12 +22,18 @@ concurrency:
 jobs:
   backend:
     name: Backend (Go)
-    runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          clean: true
 
       - uses: actions/setup-go@v5
         with:
@@ -51,9 +60,15 @@ jobs:
 
   backend-image:
     name: Backend image build
-    runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          clean: true
 
       # Proves the production Dockerfile builds from a clean clone (it must not
       # depend on server-only files such as .env).
@@ -62,12 +77,18 @@ jobs:
 
   frontend:
     name: Frontend (Next.js)
-    runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          clean: true
 
       - uses: pnpm/action-setup@v4
         with:
@@ -110,15 +131,18 @@ jobs:
 
   secret-scan:
     name: Secret scan
-    runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          clean: true
 
-      # Public repo: this is advisory until the historical baseline is clean.
       - name: gitleaks
-        continue-on-error: true
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
-            detect --source=/repo --redact --verbose
+            detect --source=/repo --config=/repo/.gitleaks.toml --redact --verbose
