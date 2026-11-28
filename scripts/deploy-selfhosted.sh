@@ -17,7 +17,7 @@
 #
 # Secrets are never read from git. This repository is public.
 
-set -euo pipefail
+set -Eeuo pipefail
 
 DEPLOY_DIR="${DEPLOY_DIR:-/home/runner/blog-bsospace}"
 REPO_URL="${REPO_URL:-https://github.com/bsospace/blog-bsospace-mono-repo.git}"
@@ -25,11 +25,15 @@ APP_BRANCH="${APP_BRANCH:-master}"
 ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env}"
 NGINX_UPSTREAM_FILE="${NGINX_UPSTREAM_FILE:-/etc/nginx/conf.d/blog-upstream.conf}"
 NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
-FORCE_DEPLOY="${FORCE_DEPLOY:-0}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-blog-bsospace}"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+compose() {
+	docker compose -p "$COMPOSE_PROJECT" -f "$DEPLOY_DIR/docker-compose.prod.yml" \
+		--env-file "$ENV_FILE" "$@"
+}
 
 # ---------------------------------------------------------------- preconditions
 command -v git >/dev/null || die "git is required"
@@ -38,33 +42,79 @@ command -v curl >/dev/null || die "curl is required"
 
 [[ -d "$DEPLOY_DIR" ]] || die "$DEPLOY_DIR does not exist; run scripts/setup-server.sh first"
 [[ -f "$ENV_FILE" ]] || die "$ENV_FILE is missing (server-side secrets); run scripts/setup-server.sh first"
+[[ -f "$NGINX_UPSTREAM_FILE" ]] || die "$NGINX_UPSTREAM_FILE does not exist; run scripts/setup-server.sh first"
 [[ -w "$NGINX_UPSTREAM_FILE" ]] || die "$NGINX_UPSTREAM_FILE is not writable by $(id -un)"
 grep -Eq '^upstream[[:space:]]+blog_(frontend|backend)' "$NGINX_UPSTREAM_FILE" \
 	|| die "$NGINX_UPSTREAM_FILE does not define blog_frontend/blog_backend"
 sudo -n "$NGINX_BIN" -t >/dev/null 2>&1 \
 	|| die "passwordless sudo for '$NGINX_BIN -t' is required"
 
+# One deploy at a time, even if someone runs the script by hand while the
+# workflow is running.
+if command -v flock >/dev/null 2>&1; then
+	exec 9>"${TMPDIR:-/tmp}/blog-bsospace-deploy.lock"
+	flock -n 9 || die "another deploy is already running"
+fi
+
+# Keep a copy of the live upstream config so a failure after the rewrite can
+# always put Nginx back on the old colour.
+UPSTREAM_BACKUP="$(mktemp "${TMPDIR:-/tmp}/blog-upstream.XXXXXX")"
+cp -- "$NGINX_UPSTREAM_FILE" "$UPSTREAM_BACKUP"
+SWITCHED=0
+NEXT_BE_SERVICE=""
+NEXT_FE_SERVICE=""
+
+restore_upstream() {
+	cmp -s -- "$UPSTREAM_BACKUP" "$NGINX_UPSTREAM_FILE" && return 0
+	cp -- "$UPSTREAM_BACKUP" "$NGINX_UPSTREAM_FILE"
+	# Best effort: the old colour is still running, so restoring its upstream
+	# config must never leave Nginx pointing at the failed colour.
+	sudo -n "$NGINX_BIN" -t >/dev/null 2>&1 || true
+	sudo -n "$NGINX_BIN" -s reload >/dev/null 2>&1 || true
+}
+
+cleanup_on_exit() {
+	local rc=$?
+	trap - EXIT
+	if (( rc != 0 )); then
+		printf '\n!! Deploy failed (exit %s); the previous colour keeps serving traffic.\n' "$rc" >&2
+		if [[ -n "$NEXT_BE_SERVICE" && -n "$NEXT_FE_SERVICE" ]]; then
+			compose stop "$NEXT_BE_SERVICE" "$NEXT_FE_SERVICE" >/dev/null 2>&1 || true
+		fi
+		if (( SWITCHED == 0 )); then
+			restore_upstream
+		fi
+	fi
+	rm -f -- "$UPSTREAM_BACKUP"
+	exit "$rc"
+}
+trap cleanup_on_exit EXIT
+
 # ------------------------------------------------------------------- sync code
 log "Syncing $APP_BRANCH into $DEPLOY_DIR"
 if [[ ! -d "$DEPLOY_DIR/.git" ]]; then
-	rm -rf "${DEPLOY_DIR:?}/.git"
-	git clone --branch "$APP_BRANCH" "$REPO_URL" "$DEPLOY_DIR"
-else
-	git -C "$DEPLOY_DIR" remote set-url origin "$REPO_URL"
-	git -C "$DEPLOY_DIR" fetch --prune origin "$APP_BRANCH"
-	# --hard keeps the untracked server-side .env in place.
-	git -C "$DEPLOY_DIR" reset --hard "origin/$APP_BRANCH"
+	# Never re-clone: DEPLOY_DIR already holds the untracked server-side .env,
+	# and `git clone` refuses to write into a non-empty directory.
+	log "Initialising a git checkout in the existing directory"
+	git -C "$DEPLOY_DIR" init -q
 fi
+if git -C "$DEPLOY_DIR" remote get-url origin >/dev/null 2>&1; then
+	git -C "$DEPLOY_DIR" remote set-url origin "$REPO_URL"
+else
+	git -C "$DEPLOY_DIR" remote add origin "$REPO_URL"
+fi
+git -C "$DEPLOY_DIR" fetch --prune origin "$APP_BRANCH"
+# --hard updates tracked files only; the untracked .env is preserved.
+git -C "$DEPLOY_DIR" reset --hard "origin/$APP_BRANCH"
 
-cd "$DEPLOY_DIR"
-TAG="$(git rev-parse --short HEAD)"
+TAG="$(git -C "$DEPLOY_DIR" rev-parse --short HEAD)"
 export IMAGE_TAG="$TAG"
+
+# Fail before the build if the compose file (and the server .env interpolation)
+# is invalid. --quiet keeps interpolated values out of the log.
+compose config --quiet
+
 log "Building images for $TAG"
-
-compose() {
-	docker compose -p "$COMPOSE_PROJECT" -f docker-compose.prod.yml --env-file "$ENV_FILE" "$@"
-}
-
 compose build backend frontend
 
 # ---------------------------------------------------------------- active colour
@@ -78,33 +128,29 @@ read_port() {
 FE_ACTIVE="$(read_port blog_frontend 9009)"
 BE_ACTIVE="$(read_port blog_backend 8088)"
 
-if [[ "$FE_ACTIVE" == "9009" ]]; then
+case "$FE_ACTIVE:$BE_ACTIVE" in
+9009:8088)
 	NEXT_FE_SERVICE="frontend-green"; NEXT_FE_PORT=9010; OLD_FE_SERVICE="frontend"
-else
-	NEXT_FE_SERVICE="frontend"; NEXT_FE_PORT=9009; OLD_FE_SERVICE="frontend-green"
-fi
-
-if [[ "$BE_ACTIVE" == "8088" ]]; then
 	NEXT_BE_SERVICE="backend-green"; NEXT_BE_PORT=8089; OLD_BE_SERVICE="backend"
-else
+	;;
+9010:8089)
+	NEXT_FE_SERVICE="frontend"; NEXT_FE_PORT=9009; OLD_FE_SERVICE="frontend-green"
 	NEXT_BE_SERVICE="backend"; NEXT_BE_PORT=8088; OLD_BE_SERVICE="backend-green"
-fi
+	;;
+*)
+	die "unexpected active colour in $NGINX_UPSTREAM_FILE (frontend :$FE_ACTIVE, backend :$BE_ACTIVE)"
+	;;
+esac
 
 log "Active: frontend :$FE_ACTIVE backend :$BE_ACTIVE"
 log "Deploying $TAG to $NEXT_FE_SERVICE (:$NEXT_FE_PORT) and $NEXT_BE_SERVICE (:$NEXT_BE_PORT)"
 
 # ------------------------------------------------------------- start new colour
-cleanup_on_failure() {
-	printf '\n!! Deploy failed; stopping the new colour and keeping the old one live.\n' >&2
-	compose stop "$NEXT_BE_SERVICE" "$NEXT_FE_SERVICE" >/dev/null 2>&1 || true
-}
-trap cleanup_on_failure ERR
-
 compose up -d --no-deps --force-recreate "$NEXT_BE_SERVICE" "$NEXT_FE_SERVICE"
 
 wait_http() {
 	local url="$1" label="$2" i
-	for i in $(seq 1 60); do
+	for i in $(seq 1 90); do
 		if curl -fsS -o /dev/null --max-time 3 "$url"; then
 			log "$label healthy"
 			return 0
@@ -132,9 +178,11 @@ upstream blog_backend {
 }
 EOF
 
+# If nginx rejects the new file, exit now: the EXIT trap restores the previous
+# upstreams before the old colour is touched.
 sudo -n "$NGINX_BIN" -t
 sudo -n "$NGINX_BIN" -s reload
-trap - ERR
+SWITCHED=1
 
 # --------------------------------------------------------------- stop old colour
 log "Stopping previous colour"
