@@ -106,10 +106,6 @@ jobs:
       - name: Type check
         run: pnpm type-check
 
-      - name: Lint (advisory)
-        continue-on-error: true
-        run: pnpm lint
-
       - name: Build
         env:
           NEXT_TELEMETRY_DISABLED: "1"

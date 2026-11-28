@@ -7,13 +7,15 @@
 #   green colour: backend -> 127.0.0.1:8089, frontend -> 127.0.0.1:9010
 #
 # Nginx reads the active colour from /etc/nginx/conf.d/blog-upstream.conf.
-# This script builds images for the new commit, starts the inactive colour,
-# health-checks it, switches the upstreams, then stops the old colour.
+# This script builds images for the target commit, starts the inactive colour,
+# health-checks it, switches the upstreams, verifies through nginx, then stops
+# the old colour.
 #
 # Prerequisites (one-time, run scripts/setup-server.sh as root):
 #   - $NGINX_UPSTREAM_FILE writable by the deploy user
 #   - passwordless sudo for `nginx -t` and `nginx -s reload`
 #   - $DEPLOY_DIR writable by the deploy user, with a server-side .env
+#   - docker network `ollama_net` exists
 #
 # Secrets are never read from git. This repository is public.
 
@@ -22,10 +24,12 @@ set -Eeuo pipefail
 DEPLOY_DIR="${DEPLOY_DIR:-/home/runner/blog-bsospace}"
 REPO_URL="${REPO_URL:-https://github.com/bsospace/blog-bsospace-mono-repo.git}"
 APP_BRANCH="${APP_BRANCH:-master}"
+TARGET_SHA="${TARGET_SHA:-}"
 ENV_FILE="${ENV_FILE:-$DEPLOY_DIR/.env}"
 NGINX_UPSTREAM_FILE="${NGINX_UPSTREAM_FILE:-/etc/nginx/conf.d/blog-upstream.conf}"
 NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-blog-bsospace}"
+ALLOW_DIRTY="${ALLOW_DIRTY:-0}"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -48,11 +52,13 @@ grep -Eq '^upstream[[:space:]]+blog_(frontend|backend)' "$NGINX_UPSTREAM_FILE" \
 	|| die "$NGINX_UPSTREAM_FILE does not define blog_frontend/blog_backend"
 sudo -n "$NGINX_BIN" -t >/dev/null 2>&1 \
 	|| die "passwordless sudo for '$NGINX_BIN -t' is required"
+docker network inspect ollama_net >/dev/null 2>&1 \
+	|| die "docker network 'ollama_net' is missing (create it before deploying)"
 
 # One deploy at a time, even if someone runs the script by hand while the
-# workflow is running.
+# workflow is running. Keep the lock in the deploy dir, not world-writable /tmp.
 if command -v flock >/dev/null 2>&1; then
-	exec 9>"${TMPDIR:-/tmp}/blog-bsospace-deploy.lock"
+	exec 9>"$DEPLOY_DIR/.deploy.lock"
 	flock -n 9 || die "another deploy is already running"
 fi
 
@@ -91,7 +97,12 @@ cleanup_on_exit() {
 trap cleanup_on_exit EXIT
 
 # ------------------------------------------------------------------- sync code
-log "Syncing $APP_BRANCH into $DEPLOY_DIR"
+if [[ -n "$TARGET_SHA" ]]; then
+	log "Syncing $TARGET_SHA into $DEPLOY_DIR"
+else
+	log "Syncing $APP_BRANCH into $DEPLOY_DIR"
+fi
+
 if [[ ! -d "$DEPLOY_DIR/.git" ]]; then
 	# Never re-clone: DEPLOY_DIR already holds the untracked server-side .env,
 	# and `git clone` refuses to write into a non-empty directory.
@@ -103,9 +114,22 @@ if git -C "$DEPLOY_DIR" remote get-url origin >/dev/null 2>&1; then
 else
 	git -C "$DEPLOY_DIR" remote add origin "$REPO_URL"
 fi
-git -C "$DEPLOY_DIR" fetch --prune origin "$APP_BRANCH"
-# --hard updates tracked files only; the untracked .env is preserved.
-git -C "$DEPLOY_DIR" reset --hard "origin/$APP_BRANCH"
+
+# Refuse to silently discard server-side edits to tracked files.
+if git -C "$DEPLOY_DIR" rev-parse --verify HEAD >/dev/null 2>&1; then
+	if [[ "$ALLOW_DIRTY" != "1" ]] && ! git -C "$DEPLOY_DIR" diff --quiet -- .; then
+		die "$DEPLOY_DIR has local changes to tracked files; commit them or set ALLOW_DIRTY=1"
+	fi
+fi
+
+if [[ -n "$TARGET_SHA" ]]; then
+	git -C "$DEPLOY_DIR" fetch --prune origin "$TARGET_SHA"
+	git -C "$DEPLOY_DIR" reset --hard "$TARGET_SHA"
+else
+	git -C "$DEPLOY_DIR" fetch --prune origin "$APP_BRANCH"
+	# --hard updates tracked files only; the untracked .env is preserved.
+	git -C "$DEPLOY_DIR" reset --hard "origin/$APP_BRANCH"
+fi
 
 TAG="$(git -C "$DEPLOY_DIR" rev-parse --short HEAD)"
 export IMAGE_TAG="$TAG"
@@ -113,6 +137,11 @@ export IMAGE_TAG="$TAG"
 # Fail before the build if the compose file (and the server .env interpolation)
 # is invalid. --quiet keeps interpolated values out of the log.
 compose config --quiet
+
+# Make sure the data services exist and that any compose-level change (for
+# example the loopback port binding) is applied. No-op when already current.
+log "Ensuring db/redis"
+compose up -d db redis
 
 log "Building images for $TAG"
 compose build backend frontend
@@ -182,6 +211,23 @@ EOF
 # upstreams before the old colour is touched.
 sudo -n "$NGINX_BIN" -t
 sudo -n "$NGINX_BIN" -s reload
+
+# Verify through nginx itself (SNI + Host) before stopping the old colour, so a
+# vhost that was never pointed at the upstreams cannot cause a silent outage.
+log "Verifying through nginx"
+if ! curl -fsS -o /dev/null --max-time 10 \
+	--resolve "blog-api.bsospace.com:443:127.0.0.1" \
+	"https://blog-api.bsospace.com/health"; then
+	restore_upstream
+	die "nginx still returns a bad response for blog-api.bsospace.com after the switch"
+fi
+if ! curl -fsS -o /dev/null --max-time 10 \
+	--resolve "blog.bsospace.com:443:127.0.0.1" \
+	"https://blog.bsospace.com/home"; then
+	restore_upstream
+	die "nginx still returns a bad response for blog.bsospace.com after the switch"
+fi
+
 SWITCHED=1
 
 # --------------------------------------------------------------- stop old colour

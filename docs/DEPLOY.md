@@ -80,17 +80,23 @@ Required runner labels: `self-hosted`, `Linux`, `tangloaddd-runner`.
 
 ## Rollback
 
-The previous colour is stopped, not deleted. To roll back quickly:
+The previous colour is stopped, not deleted, so its containers still hold the
+previous image. Start them again, then point nginx back:
 
 ```bash
 cd /home/runner/blog-bsospace
-git reset --hard <previous-sha>
-# point nginx back at the old colour
-sudo sed -i 's/127.0.0.1:9010/127.0.0.1:9009/; s/127.0.0.1:8089/127.0.0.1:8088/' /etc/nginx/conf.d/blog-upstream.conf
+
+# Start the colour that was stopped (blue shown; use the *-green names if green was stopped)
+docker start blog-backend-go-app blog-frontend-nextjs-app
+
+# Point nginx back at that colour
+sudo sed -i 's/127.0.0.1:9010/127.0.0.1:9009/; s/127.0.0.1:8089/127.0.0.1:8088/' \
+  /etc/nginx/conf.d/blog-upstream.conf
 sudo nginx -t && sudo nginx -s reload
 ```
 
-Or re-run the deploy workflow manually after reverting the commit on `master`.
+Alternatively, revert the commit on `master` and let the deploy workflow run
+again (it will build the reverted code on the inactive colour).
 
 ## Manual deploy
 
@@ -100,5 +106,10 @@ REPO_URL=https://github.com/bsospace/blog-bsospace-mono-repo.git \
   bash scripts/deploy-selfhosted.sh
 ```
 
-`FORCE_DEPLOY=1` is accepted by the workflow input and rebuilds the inactive
-colour regardless of change detection.
+## What the deploy workflow does
+
+The deploy is triggered by a successful **CI** run on `master` (`workflow_run`),
+so a commit that fails tests or the build is never deployed. It checks out the
+exact tested SHA, builds `<sha>`-tagged images, ensures `db`/`redis` exist and
+match the compose file, starts the inactive colour, verifies it directly and
+through nginx, then stops the old colour.
