@@ -98,6 +98,9 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.14.0
+          # Shared HOME + several runners on one host: a per-job dest stops two jobs
+          # from deleting each other's pnpm mid-run.
+          dest: ${{ runner.temp }}/pnpm
 
       - uses: actions/setup-node@v4
         with:
