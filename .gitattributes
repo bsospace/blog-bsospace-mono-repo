@@ -1,0 +1,6 @@
+# Keep shell scripts and config LF even when a Windows contributor commits.
+* text=auto eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.go text eol=lf
