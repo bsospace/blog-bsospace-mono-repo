@@ -15,21 +15,19 @@ FROM debian:bookworm-slim
 
 WORKDIR /app
 
-# Insytall CA certificates and other dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+# CA certificates for outbound TLS, curl for the container health check.
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends ca-certificates curl \
+	&& rm -rf /var/lib/apt/lists/*
 
-# Copy compiled binary
+# Compiled binary
 COPY --from=builder /app/app .
 
-# Copy keys
-RUN mkdir -p /keys
-COPY keys/blogPublicAccess.pem /keys/
+# Public key only. Secrets come from the runtime .env (env_file), never the
+# image - this repository is public.
+COPY keys/blogPublicAccess.pem /keys/blogPublicAccess.pem
 
-# Copy .env
-COPY .env .env
-
-# Prepare log directory
-RUN mkdir -p logs && touch logs/app.log
+RUN mkdir -p /app/logs
 
 EXPOSE 8088
 CMD ["./app"]

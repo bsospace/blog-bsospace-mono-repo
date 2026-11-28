@@ -2,7 +2,6 @@ package ai
 
 import (
 	"rag-searchbot-backend/internal/ai"
-	"rag-searchbot-backend/internal/awsbedrock"
 	"rag-searchbot-backend/internal/container"
 	"rag-searchbot-backend/internal/llm"
 	"rag-searchbot-backend/internal/middleware"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
-	"go.uber.org/zap"
 )
 
 func RegisterRoutes(router *gin.RouterGroup, container *container.Container, mux *asynq.ServeMux) {
@@ -19,16 +17,12 @@ func RegisterRoutes(router *gin.RouterGroup, container *container.Container, mux
 	aiTaskEnqueuer := ai.NewTaskEnqueuer(container.AsynqClient)
 	aiRepo := ai.NewAIRepository(container.DB)
 
-	bedrockClient, err := awsbedrock.NewBedrockClient(*container.Env) // Instantiate Bedrock client
-	if err != nil {
-		container.Log.Fatal("Failed to create Bedrock client", zap.Error(err))
-	}
-	llmClient := llm.NewBedrockLLM(bedrockClient) // Instantiate LLM client
+	// AI provider is Ollama or any OpenAI-compatible endpoint (AI_HOST).
+	llmClient := llm.NewHTTPLLM(*container.Env)
 
 	aiContentClassifier := ai.NewAgentIntentClassifier(container.Log, postRepo, llmClient)
 	aiService := ai.NewAIService(postRepo, aiTaskEnqueuer, aiRepo, aiContentClassifier, llmClient)
-	agentToolWebSearch := ai.NewAgentToolWebSearchService(container.Log, postRepo, container.Env)
-	handler := NewAIHandler(aiService, aiContentClassifier, postRepo, container.Log, agentToolWebSearch, llmClient)
+	handler := NewAIHandler(aiService, aiContentClassifier, postRepo, container.Log, llmClient)
 
 	authMiddleware := middleware.NewAuthMiddleware(
 		container.UserService,
@@ -55,6 +49,5 @@ func RegisterRoutes(router *gin.RouterGroup, container *container.Container, mux
 	{
 		aiRoutes.POST("/:post_id/on", handler.OpenAIMode)
 		aiRoutes.POST("/:post_id/off", handler.DisableOpenAIMode)
-		aiRoutes.POST("/:post_id/search", handler.WebSearch)
 	}
 }

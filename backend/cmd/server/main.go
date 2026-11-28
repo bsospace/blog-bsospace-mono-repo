@@ -104,6 +104,11 @@ func main() {
 		MaxAge:           12 * time.Hour,
 	}))
 
+	// Liveness probe for Docker health checks and the blue/green deploy.
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "ok"})
+	})
+
 	r.GET("/api/v1", func(c *gin.Context) {
 		c.JSON(200, gin.H{
 			"message": "Welcome to Rag Search Bot API",

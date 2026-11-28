@@ -32,6 +32,7 @@ type Config struct {
 	RedisExternalPort  string
 	AIHost             string
 	AIModel            string
+	AIEmbeddingModel   string
 	AIAPIKey           string
 	AISelfHost         string
 	AIMaxTokens        string
@@ -39,12 +40,6 @@ type Config struct {
 	PGAdminPassword    string
 	PGAdminPort        string
 	GinMode            string
-	Searxng_url        string
-	AWSRegion          string
-	AWSAccessKeyID     string
-	AWSSecretAccessKey string
-	AWSBedrockLLMModel string
-	AWSBedrockEmbeddingModel string
 }
 
 func LoadConfig() Config {
@@ -102,6 +97,7 @@ func LoadConfig() Config {
 		RedisExternalPort:  os.Getenv("REDIS_EXTERNAL_PORT"),
 		AIHost:             os.Getenv("AI_HOST"),
 		AIModel:            os.Getenv("AI_MODEL"),
+		AIEmbeddingModel:   os.Getenv("AI_EMBEDDING_MODEL"),
 		AIAPIKey:           os.Getenv("AI_API_KEY"),
 		AISelfHost:         os.Getenv("AI_SELF_HOST"),
 		AIMaxTokens:        os.Getenv("AI_MAX_TOKENS"),
@@ -109,11 +105,5 @@ func LoadConfig() Config {
 		PGAdminPassword:    os.Getenv("PGADMIN_DEFAULT_PASSWORD"),
 		PGAdminPort:        os.Getenv("PGADMIN_PORT"),
 		GinMode:            os.Getenv("GIN_MODE"),
-		Searxng_url:        os.Getenv("SEARXNG_URL"),
-		AWSRegion:          os.Getenv("AWS_REGION"),
-		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
-		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-		AWSBedrockLLMModel: os.Getenv("AWS_BEDROCK_LLM_MODEL"),
-		AWSBedrockEmbeddingModel: os.Getenv("AWS_BEDROCK_EMBEDDING_MODEL"),
 	}
 }

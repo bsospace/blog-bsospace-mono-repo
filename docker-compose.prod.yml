@@ -1,3 +1,96 @@
+# Production stack for blog.bsospace.com / blog-api.bsospace.com.
+#
+# Blue/green:
+#   blue  colour -> `backend` / `frontend`               (127.0.0.1:8088 / 9009)
+#   green colour -> `backend-green` / `frontend-green`   (127.0.0.1:8089 / 9010)
+#
+# scripts/deploy-selfhosted.sh builds `blog-backend:<sha>` and
+# `blog-frontend:<sha>`, starts the inactive colour, health-checks it, then
+# switches the Nginx upstreams in /etc/nginx/conf.d/blog-upstream.conf.
+#
+# Secrets live only in the server-side .env (this repository is public).
+#
+# Both colours are described with plain YAML anchors instead of `extends` +
+# `!override`: `extends` concatenates `ports`, and `!override` is only
+# available on recent Compose releases. Anchors are expanded before Compose
+# sees the file, so each colour always maps exactly one port.
+#
+# Every host port is bound to 127.0.0.1: Nginx on the host is the only public
+# entrypoint.
+
+x-backend-base: &backend-base
+  image: blog-backend:${IMAGE_TAG:-latest}
+  build:
+    context: ./backend
+    dockerfile: Dockerfile.prod
+  env_file:
+    - .env
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+    REDIS_HOST: redis
+    REDIS_PORT: 6379
+    # Never let an unset APP_ENV fall back to gin debug mode in production.
+    APP_ENV: ${APP_ENV:-release}
+    # cmd/server/main.go listens on :8088; keep the container port fixed so the
+    # health check and the 127.0.0.1:<published>:8088 mapping always agree.
+    APP_PORT: "8088"
+    GIN_MODE: release
+  depends_on:
+    - db
+    - redis
+  # unless-stopped, not always: a colour that was deliberately stopped must stay
+  # stopped across a host reboot, otherwise both colours come back at once.
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/health"]
+    interval: 10s
+    timeout: 3s
+    retries: 12
+    start_period: 20s
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  networks:
+    - internal
+    - public
+    - ollama_net
+  volumes:
+    - ./backend/cmd/server/logs:/app/logs
+
+x-frontend-base: &frontend-base
+  image: blog-frontend:${IMAGE_TAG:-latest}
+  build:
+    context: ./frontend
+    dockerfile: Dockerfile.prod
+    args:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?set NEXT_PUBLIC_API_BASE_URL in .env}
+      NEXT_PUBLIC_OPENID_API_URL: ${NEXT_PUBLIC_OPENID_API_URL:?set NEXT_PUBLIC_OPENID_API_URL in .env}
+      NEXT_PUBLIC_CALLBACK_URL: ${NEXT_PUBLIC_CALLBACK_URL:?set NEXT_PUBLIC_CALLBACK_URL in .env}
+      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:?set NEXT_PUBLIC_WS_URL in .env}
+      NEXT_PUBLIC_DOMAIN: ${NEXT_PUBLIC_DOMAIN:?set NEXT_PUBLIC_DOMAIN in .env}
+      NEXT_PUBLIC_EMAIL: ${NEXT_PUBLIC_EMAIL:?set NEXT_PUBLIC_EMAIL in .env}
+      NEXT_PUBLIC_ORGANIZATION_NAME: ${NEXT_PUBLIC_ORGANIZATION_NAME:?set NEXT_PUBLIC_ORGANIZATION_NAME in .env}
+      NEXT_PUBLIC_IMAGE_SERVICE_URL: ${NEXT_PUBLIC_IMAGE_SERVICE_URL:?set NEXT_PUBLIC_IMAGE_SERVICE_URL in .env}
+      NEXT_PUBLIC_PROXY_URL: ${NEXT_PUBLIC_PROXY_URL:?set NEXT_PUBLIC_PROXY_URL in .env}
+      NEXT_PUBLIC_CONTACT_PERSON_NAME: ${NEXT_PUBLIC_CONTACT_PERSON_NAME:?set NEXT_PUBLIC_CONTACT_PERSON_NAME in .env}
+  # Runtime env is intentionally minimal: the public NEXT_PUBLIC_* values are
+  # baked at build time, and the frontend must never receive database, AI or
+  # storage credentials from the combined .env.
+  environment:
+    NODE_ENV: production
+    PORT: "3000"
+  # No depends_on: the browser calls the public API URL, so one colour never
+  # has to start (or keep alive) the other colour's backend.
+  restart: unless-stopped
+  healthcheck:
+    test:
+      ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/home').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 30s
+  networks:
+    - public
+
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -10,7 +103,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "${EXTERNAL_IP}:${PG_EXTERNAL_PORT}:5432"
+      # Admin-only: loopback binding keeps Postgres off the public internet.
+      - "127.0.0.1:${PG_EXTERNAL_PORT:-5544}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -21,103 +115,39 @@ services:
     container_name: blog-redis-db
     restart: always
     ports:
-      - "127.0.0.1:${REDIS_EXTERNAL_PORT}:6379"
+      - "127.0.0.1:${REDIS_EXTERNAL_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     networks:
       - internal
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile.prod
+    <<: *backend-base
     container_name: blog-backend-go-app
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      APP_ENV: ${APP_ENV}
-      PORT: ${APP_PORT}
-      GIN_MODE: release
-      SEARXNG_URL: ${SEARXNG_URL}
     ports:
-      - "127.0.0.1:${APP_PORT}:${APP_PORT}"
-    depends_on:
-      - db
-      - redis
-    restart: always
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - internal
-      - public
-      - ollama_net
-    volumes:
-      - ./backend/cmd/server/logs:/app/logs
+      - "127.0.0.1:8088:8088"
+
+  backend-green:
+    <<: *backend-base
+    container_name: blog-backend-go-green
+    ports:
+      - "127.0.0.1:8089:8088"
 
   frontend:
+    <<: *frontend-base
     container_name: blog-frontend-nextjs-app
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.prod
-    env_file:
-      - .env
     ports:
-        - "127.0.0.1:9009:8088"
-    depends_on:
-      - backend
-    restart: always
-    networks:
-      - public
+      - "127.0.0.1:9009:3000"
 
-  caddy:
-    container_name: caddy
-    image: docker.io/library/caddy:2-alpine
-    restart: unless-stopped
-    env_file:
-      - .env
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data:rw
-      - caddy-config:/config:rw
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "1m"
-        max-file: "1"
-    networks:
-      - public
-
-  
-  searxng:
-    image: docker.io/searxng/searxng:latest
-    container_name: searxng
-    env_file:
-      - .env
-    restart: unless-stopped
-    volumes:
-      - ./searxng:/etc/searxng:rw
-      - searxng-data:/var/cache/searxng:rw
-    environment:
-      - SEARXNG_SECRET=${SEARXNG_SECRET:-default}
-      - SEARXNG_BASE_URL=http://searxng:8080/search
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "1m"
-        max-file: "1"
-    networks:
-      - public
-
+  frontend-green:
+    <<: *frontend-base
+    container_name: blog-frontend-nextjs-green
+    ports:
+      - "127.0.0.1:9010:3000"
 
 volumes:
   postgres_data:
   redis_data:
-  searxng-data:
-  caddy-data:
-  caddy-config:
 
 networks:
   internal:

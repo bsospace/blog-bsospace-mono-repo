@@ -1,0 +1,15 @@
+# Installed by scripts/setup-server.sh at /etc/nginx/conf.d/blog-upstream.conf.
+# scripts/deploy-selfhosted.sh rewrites it on every deploy and reloads nginx.
+#
+# blue  colour: 9009 (frontend) / 8088 (backend)
+# green colour: 9010 (frontend) / 8089 (backend)
+
+upstream blog_frontend {
+    server 127.0.0.1:9009;
+    keepalive 32;
+}
+
+upstream blog_backend {
+    server 127.0.0.1:8088;
+    keepalive 32;
+}

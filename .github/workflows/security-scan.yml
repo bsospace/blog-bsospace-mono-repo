@@ -1,0 +1,97 @@
+name: Daily security scan
+
+# Runs on the self-hosted chichi pool every day at 03:00 Asia/Bangkok.
+# Dependabot update jobs themselves run on GitHub infrastructure (see
+# .github/dependabot.yml); this workflow is the daily on-server scan.
+#
+# Scanners are independent jobs so one failing advisory never skips the others.
+
+on:
+  schedule:
+    - cron: "0 20 * * *" # 03:00 Asia/Bangkok (UTC+7)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-security-scan
+  cancel-in-progress: false
+
+jobs:
+  govulncheck:
+    name: govulncheck (backend)
+    if: >-
+      github.repository == 'bsospace/blog-bsospace-mono-repo' &&
+      (github.event_name == 'schedule' || github.ref == 'refs/heads/master')
+    runs-on: [self-hosted, Linux, chichi]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: govulncheck
+        working-directory: backend
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  frontend-audit:
+    name: pnpm audit (frontend)
+    if: >-
+      github.repository == 'bsospace/blog-bsospace-mono-repo' &&
+      (github.event_name == 'schedule' || github.ref == 'refs/heads/master')
+    runs-on: [self-hosted, Linux, chichi]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.14.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile --strict-peer-dependencies=false
+
+      - name: Audit
+        working-directory: frontend
+        run: pnpm audit --audit-level high
+
+  gitleaks:
+    name: gitleaks
+    if: >-
+      github.repository == 'bsospace/blog-bsospace-mono-repo' &&
+      (github.event_name == 'schedule' || github.ref == 'refs/heads/master')
+    runs-on: [self-hosted, Linux, chichi]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          clean: true
+
+      - name: Install gitleaks (pinned)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz \
+            | tar -xz -C /tmp gitleaks
+
+      - name: Scan history
+        run: /tmp/gitleaks detect --source=. --config=.gitleaks.toml --redact --verbose
+
+      - name: Scan working tree
+        run: /tmp/gitleaks dir . --config=.gitleaks.toml --redact --verbose

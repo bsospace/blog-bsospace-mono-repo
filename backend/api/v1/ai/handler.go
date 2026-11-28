@@ -30,27 +30,23 @@ import (
 )
 
 type AIHandler struct {
-	AIService                      *ai.AIService
-	AgentIntentClassifierService   ai.AgentIntentClassifierServiceInterface
-	PosRepo                        post.PostRepositoryInterface
-	logger                         *zap.Logger
-	agentAgentToolWebSearchService ai.AgentToolWebSearch
-	llmClient                      llm.LLM
-	publicSearchLimiter            *publicSearchRateLimiter
+	AIService                    *ai.AIService
+	AgentIntentClassifierService ai.AgentIntentClassifierServiceInterface
+	PosRepo                      post.PostRepositoryInterface
+	logger                       *zap.Logger
+	llmClient                    llm.LLM
 }
 
 func NewAIHandler(aiService *ai.AIService,
 	agentIntentClassifierService ai.AgentIntentClassifierServiceInterface,
 	posRepo post.PostRepositoryInterface, logger *zap.Logger,
-	agentAgentToolWebSearchService ai.AgentToolWebSearch, llmClient llm.LLM) *AIHandler {
+	llmClient llm.LLM) *AIHandler {
 	return &AIHandler{
-		AIService:                      aiService,
-		PosRepo:                        posRepo,
-		logger:                         logger,
-		AgentIntentClassifierService:   agentIntentClassifierService,
-		agentAgentToolWebSearchService: agentAgentToolWebSearchService,
-		llmClient:                      llmClient,
-		publicSearchLimiter:            newPublicSearchRateLimiter(),
+		AIService:                    aiService,
+		PosRepo:                      posRepo,
+		logger:                       logger,
+		AgentIntentClassifierService: agentIntentClassifierService,
+		llmClient:                    llmClient,
 	}
 }
 
@@ -275,7 +271,7 @@ func (a *AIHandler) Chat(c *gin.Context) {
 
 		// Save user question and AI response to history
 		tokenCount := token.CountTokens(req.Prompt + fullText)
-		if err := a.SaveChatHistory(c, &models.Post{ID: postUUID}, user, fullText, req.Prompt, tokenCount, os.Getenv("AWS_BEDROCK_LLM_MODEL")); err != nil {
+		if err := a.SaveChatHistory(c, &models.Post{ID: postUUID}, user, fullText, req.Prompt, tokenCount, os.Getenv("AI_MODEL")); err != nil {
 			a.logger.Error("Failed to save chat history", zap.Error(err))
 			return
 		}
@@ -608,24 +604,16 @@ func (a *AIHandler) buildContext(chunks []ScoredChunk) string {
 func (a *AIHandler) buildSystemPrompt(context string) string {
 	if strings.TrimSpace(context) == "" {
 		a.logger.Warn("No context provided, using fallback system message")
-		return `คุณเป็นผู้ช่วยตอบคำถามจากบทความ ใช้เฉพาะข้อมูลในบทความเท่านั้น  
-ห้ามเดา และห้ามใช้องค์ความรู้นอกเหนือจากนี้  
-
-หากไม่พบคำตอบในบทความ ให้ตอบเพียง 2 บรรทัดเท่านั้นในรูปแบบนี้:
-INTRODUCTION: <ข้อความแนะนำสั้น ๆ ว่าควรค้นหาอะไรเพิ่มเติม (อาจจะบอกว่าไม่พบเนื้อหาที่เกี่ยวข้องลองดูจากข้อมูลนี้ค่ะ)>
-WEBSEARCH: <คำค้นหาที่ควรใช้>
-
-ถ้าพบคำตอบในบทความ ให้ตอบตามปกติแบบสุภาพ กระชับ ไม่เกิน 5 ประโยค`
+		return `คุณเป็นผู้ช่วยตอบคำถามจากบทความ ใช้เฉพาะข้อมูลในบทความเท่านั้น
+ห้ามเดา และห้ามใช้องค์ความรู้นอกเหนือจากนี้
+ถ้าไม่พบคำตอบในบทความ ให้บอกอย่างสุภาพว่าไม่พบข้อมูลในบทความนี้
+ตอบแบบสุภาพ กระชับ ไม่เกิน 5 ประโยค`
 	}
 
-	return fmt.Sprintf(`คุณเป็นผู้ช่วยตอบคำถามจากบทความด้านล่างนี้  
-ใช้เฉพาะข้อมูลในบทความเท่านั้น ห้ามเดา และห้ามใช้องค์ความรู้นอกเหนือจากนี้  
-
-หากไม่พบคำตอบในบทความ แต่เห็นว่าควรค้นต่อจากภายนอก ให้ตอบเพียง 2 บรรทัดเท่านั้นในรูปแบบนี้:
-INTRODUCTION: <ข้อความแนะนำสั้น ๆ ว่าควรค้นหาอะไรเพิ่มเติม (อาจจะบอกว่าไม่พบเนื้อหาที่เกี่ยวข้องลองดูจากข้อมูลนี้ค่ะ)>
-WEBSEARCH: <คำค้นหาที่ควรใช้>
-
-ถ้าพบคำตอบในบทความ ให้ตอบตามปกติแบบสุภาพ กระชับ ไม่เกิน 5 ประโยค
+	return fmt.Sprintf(`คุณเป็นผู้ช่วยตอบคำถามจากบทความด้านล่างนี้
+ใช้เฉพาะข้อมูลในบทความเท่านั้น ห้ามเดา และห้ามใช้องค์ความรู้นอกเหนือจากนี้
+ถ้าไม่พบคำตอบในบทความ ให้บอกอย่างสุภาพว่าไม่พบข้อมูลในบทความนี้
+ตอบแบบสุภาพ กระชับ ไม่เกิน 5 ประโยค
 
 เนื้อหา:
 %s`, context)
@@ -674,73 +662,8 @@ func (a *AIHandler) generateAndStreamResponse(c *gin.Context, question, context 
 	a.writeEvent(c, "start", "Streaming started")
 	c.Writer.Flush()
 
-	const webSearchPrefix = "WEBSEARCH:"
-	const introductionPrefix = "INTRODUCTION:"
-
-	// ตัวอย่างข้อความที่ LLM อาจตอบ:
-	// INTRODUCTION:ขอโทษค่ะไม่พบคำตอบในบทความนี้คุณอาจลองค้นหาข้อมูลเพิ่มเติมเกี่ยวกับ"webserverคืออะไร"จากแหล่งข้อมูลอื่นค่ะWEBSEARCH:webserverคืออะไร
-
 	a.logger.Debug("Full LLM response extracted",
 		zap.String("response", fullText))
-
-	// แปลงเป็น upper เพื่อค้น marker ได้ง่าย
-	upperText := strings.ToUpper(fullText)
-	webSearchIndex := strings.Index(upperText, webSearchPrefix)
-	introIndex := strings.Index(upperText, introductionPrefix)
-
-	if webSearchIndex != -1 {
-		var introText, searchQuery string
-
-		// ดึงส่วน introduction (ถ้ามี)
-		if introIndex != -1 {
-			start := introIndex + len(introductionPrefix)
-			if webSearchIndex > start {
-				introText = strings.TrimSpace(fullText[start:webSearchIndex])
-			}
-		}
-
-		// ดึงส่วน search query
-		searchQuery = strings.TrimSpace(fullText[webSearchIndex+len(webSearchPrefix):])
-
-		if searchQuery == "" {
-			a.writeErrorEvent(c, "Empty web search query")
-			return
-		}
-
-		a.logger.Info("Agent requested web search",
-			zap.String("query", searchQuery))
-
-		//  เรียก external web search
-		searchExternalResult, err := a.agentAgentToolWebSearchService.SearchExternalWeb(searchQuery)
-		if err != nil {
-			a.logger.Error("Web search failed", zap.Error(err))
-			a.writeErrorEvent(c, "Web search failed")
-			return
-		}
-
-		// --- stream ผลลัพธ์จาก external web ---
-		combinedText := ""
-		if introText != "" {
-			combinedText = introText + "\n\n"
-		}
-		combinedText += searchExternalResult
-
-		jsonResult, _ := json.Marshal(map[string]string{
-			"text": combinedText,
-		})
-		fmt.Fprintf(c.Writer, "data: %s\n\n", jsonResult)
-		c.Writer.Flush()
-
-		a.writeEvent(c, "end", "done")
-
-		// --- บันทึกประวัติการสนทนา ---
-		combinedResponse := strings.TrimSpace(introText + "\n\n" + searchExternalResult)
-		realTotalTokens := inputTokens + token.CountTokens(combinedResponse)
-		if err := a.SaveChatHistory(c, &models.Post{ID: postUUID}, user, combinedResponse, question, realTotalTokens, config.Model); err != nil {
-			a.logger.Error("Failed to save chat history", zap.Error(err))
-		}
-		return
-	}
 
 	// Use Gin's streaming mechanism
 	c.Stream(func(w io.Writer) bool {
@@ -796,8 +719,8 @@ func (a *AIHandler) sendLLMRequest(ctx context.Context, messages []llm_types.Cha
 		return a.streamHTTPResponse(resp, streamCallback)
 	}
 
-	// Using Bedrock via llmClient
-	a.logger.Info("Using Bedrock via llmClient")
+	// Ollama or an OpenAI-compatible endpoint, selected by AI_* env vars.
+	a.logger.Info("Using AI provider via llmClient")
 	return a.llmClient.StreamChatCompletion(ctx, messages, streamCallback)
 }
 

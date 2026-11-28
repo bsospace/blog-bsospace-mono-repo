@@ -70,8 +70,8 @@ var aiSet = wire.NewSet(
 )
 
 var llmSet = wire.NewSet(
-	llm.NewBedrockLLM,
-	wire.Bind(new(llm.LLM), new(*llm.BedrockLLM)),
+	llm.NewHTTPLLM,
+	wire.Bind(new(llm.LLM), new(*llm.HTTPLLM)),
 )
 
 // ----- Wire Providers -----

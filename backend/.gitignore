@@ -26,5 +26,8 @@ go.work.sum
 
 
 cmd/server/tmp*
-keys
+keys/*
+# The only key that ships in the image is a public key; builds from a clean
+# clone need it, so track it explicitly.
+!keys/blogPublicAccess.pem
 cmd/server/logs/logs.txt
