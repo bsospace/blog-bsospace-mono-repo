@@ -112,7 +112,7 @@ jobs:
         run: pnpm type-check
 
       - name: Test
-        run: pnpm test -- --ci
+        run: pnpm exec jest --ci
 
       - name: Build
         env:
