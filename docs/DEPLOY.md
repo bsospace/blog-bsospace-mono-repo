@@ -5,8 +5,9 @@ file as world-readable.
 
 ## Rules for this repo
 
-- CI (`.github/workflows/ci.yml`) runs on the self-hosted org runner
-  `tangloaddd-runner`, the same host that serves production.
+- CI (`.github/workflows/ci.yml`) runs on the self-hosted **chichi** runner
+  pool (`chichi-0` … `chichi-9`), which is isolated from the production host.
+  Deploy still runs on `tangloaddd-runner` because it must touch production.
 - Because the repository is public, **every CI job skips fork pull requests**
   (`github.event.pull_request.head.repo.full_name == github.repository`).
   Fork PRs therefore get no CI; a maintainer can push the branch into this

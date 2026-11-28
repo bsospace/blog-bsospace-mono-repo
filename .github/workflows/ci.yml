@@ -1,6 +1,7 @@
 name: CI
 
-# Runs on the org self-hosted runner (the same host that serves production).
+# Runs on the org self-hosted chichi runner pool (10 runners, isolated from the
+# production host). The production deploy stays on tangloaddd-runner.
 #
 # SECURITY: this repository is public. Self-hosted runners must never execute
 # pull-request code from forks - that would let anyone run arbitrary code on the
@@ -25,7 +26,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 30
     defaults:
       run:
@@ -63,7 +64,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +81,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 40
     defaults:
       run:
@@ -130,7 +131,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, tangloaddd-runner]
+    runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
