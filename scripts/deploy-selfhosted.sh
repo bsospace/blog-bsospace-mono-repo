@@ -144,6 +144,17 @@ fi
 TAG="$(git -C "$DEPLOY_DIR" rev-parse --short HEAD)"
 export IMAGE_TAG="$TAG"
 
+# Real build identity for the footer, baked into the frontend bundle.
+if [[ -z "${NEXT_PUBLIC_APP_VERSION:-}" ]]; then
+	NEXT_PUBLIC_APP_VERSION="$(git -C "$DEPLOY_DIR" describe --tags --always 2>/dev/null \
+		|| git -C "$DEPLOY_DIR" rev-parse --short HEAD)"
+fi
+if [[ -z "${NEXT_PUBLIC_BUILD_TIME:-}" ]]; then
+	NEXT_PUBLIC_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+fi
+export NEXT_PUBLIC_APP_VERSION NEXT_PUBLIC_BUILD_TIME
+log "Build version $NEXT_PUBLIC_APP_VERSION at $NEXT_PUBLIC_BUILD_TIME"
+
 # Fail before the build if the compose file (and the server .env interpolation)
 # is invalid. --quiet keeps interpolated values out of the log.
 compose config --quiet
@@ -151,7 +162,9 @@ compose config --quiet
 # Make sure the data services exist and that any compose-level change (for
 # example the loopback port binding) is applied. No-op when already current.
 log "Ensuring db/redis"
-compose up -d db redis
+# --remove-orphans cleans up services removed from this file (searxng, caddy,
+# the legacy pgadmin) without touching the blue/green services.
+compose up -d --remove-orphans db redis
 
 log "Building images for $TAG"
 compose build backend frontend
