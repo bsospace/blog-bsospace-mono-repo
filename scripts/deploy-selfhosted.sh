@@ -155,6 +155,19 @@ fi
 export NEXT_PUBLIC_APP_VERSION NEXT_PUBLIC_BUILD_TIME
 log "Build version $NEXT_PUBLIC_APP_VERSION at $NEXT_PUBLIC_BUILD_TIME"
 
+LAST_DEPLOYED_FILE="$DEPLOY_DIR/.last-deployed"
+if [[ -f "$LAST_DEPLOYED_FILE" ]]; then
+	LAST_SHA="$(cat "$LAST_DEPLOYED_FILE")"
+	if git -C "$DEPLOY_DIR" cat-file -e "${LAST_SHA}^{commit}" 2>/dev/null; then
+		CHANGED="$(git -C "$DEPLOY_DIR" diff --name-only "$LAST_SHA" "$TAG" -- || true)"
+		if ! grep -Eq '^(backend/|frontend/|docker-compose[^/]*\.yml$|scripts/)' <<<"$CHANGED"; then
+			log "No app changes between ${LAST_SHA:0:7} and $TAG; skipping deploy"
+			printf '%s\n' "$TAG" >"$LAST_DEPLOYED_FILE"
+			exit 0
+		fi
+	fi
+fi
+
 # Fail before the build if the compose file (and the server .env interpolation)
 # is invalid. --quiet keeps interpolated values out of the log.
 compose config --quiet
@@ -268,4 +281,5 @@ SWITCHED=1
 log "Stopping previous colour"
 compose stop "$OLD_BE_SERVICE" "$OLD_FE_SERVICE" >/dev/null 2>&1 || true
 
+printf '%s\n' "$TAG" >"$LAST_DEPLOYED_FILE"
 log "Deploy complete: $TAG is live (frontend :$NEXT_FE_PORT, backend :$NEXT_BE_PORT)"

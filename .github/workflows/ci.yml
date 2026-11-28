@@ -7,28 +7,66 @@ name: CI
 # The production deploy also stays on tangloaddd-runner.
 #
 # SECURITY: this repository is public. Self-hosted runners must never execute
-# pull-request code from forks - that would let anyone run arbitrary code on the
-# production host, which has docker (root-equivalent) access. Every job is
-# therefore gated to skip fork PRs. Same-repo branches and pushes run normally.
+# pull-request code from forks. Every job is gated to skip fork PRs.
+#
+# COST: a `changes` job runs first and skips the Go/Next jobs when their paths
+# did not change. Docs-only updates skip CI entirely.
 
 on:
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.gitignore'
+      - '.github/dependabot.yml'
   push:
     branches: [master]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.gitignore'
+      - '.github/dependabot.yml'
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend (Go)
+  changes:
+    name: Detect changes
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, chichi]
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'docker-compose*.yml'
+            frontend:
+              - 'frontend/**'
+              - 'docker-compose*.yml'
+
+  backend:
+    name: Backend (Go)
+    needs: changes
+    if: >-
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      needs.changes.outputs.backend == 'true'
     runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 30
     defaults:
@@ -64,10 +102,14 @@ jobs:
 
   backend-image:
     name: Backend image build
+    needs: changes
     # Docker-socket jobs must never run for pull_request: a fork can edit this
     # workflow file and remove any in-file guard. Master pushes are trusted and
     # the production deploy builds the image anyway.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/master' &&
+      needs.changes.outputs.backend == 'true'
     runs-on: [self-hosted, Linux, tangloaddd-runner]
     timeout-minutes: 30
     steps:
@@ -82,9 +124,11 @@ jobs:
 
   frontend:
     name: Frontend (Next.js)
+    needs: changes
     if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      needs.changes.outputs.frontend == 'true'
     runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 40
     defaults:
@@ -98,9 +142,6 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.14.0
-          # Shared HOME + several runners on one host: a per-job dest stops two jobs
-          # from deleting each other's pnpm mid-run.
-          dest: ${{ runner.temp }}/pnpm
 
       - uses: actions/setup-node@v4
         with:
@@ -144,6 +185,7 @@ jobs:
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
     # Binary, not docker: chichi runners cannot access the docker socket.
+    # Secrets can be anywhere, so this job always runs.
     runs-on: [self-hosted, Linux, chichi]
     timeout-minutes: 15
     steps:
