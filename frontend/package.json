@@ -61,7 +61,7 @@
     "@types/node-fetch": "^2.6.13",
     "@types/quill": "^2.0.14",
     "@types/react-helmet-async": "^1.0.1",
-    "@types/turndown": "^5.0.5",
+    "@types/turndown": "^5.0.6",
     "antd": "^5.29.3",
     "axios": "^1.21.1",
     "bcryptjs": "^2.4.3",
