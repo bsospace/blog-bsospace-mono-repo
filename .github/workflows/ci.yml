@@ -92,13 +92,17 @@ jobs:
         run: go test ./...
 
       - name: Build
-        run: go build ./cmd/server
+        run: go build -o "$RUNNER_TEMP/blog-server-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ./cmd/server
 
       - name: govulncheck (advisory)
         continue-on-error: true
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./...
+
+      - name: Remove standalone build binary
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/blog-server-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
   backend-image:
     name: Backend image build
@@ -120,7 +124,15 @@ jobs:
       # Proves the production Dockerfile builds from a clean clone (it must not
       # depend on server-only files such as .env).
       - name: Build image
-        run: docker build -f backend/Dockerfile.prod -t blog-backend:ci backend
+        run: docker build -f backend/Dockerfile.prod -t "blog-backend:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" backend
+
+      - name: Remove this run's CI image tag
+        if: always()
+        run: |
+          tag="blog-backend:ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if docker image inspect "$tag" >/dev/null 2>&1; then
+            docker image rm "$tag" || echo "::warning::Could not remove this run's image tag"
+          fi
 
   frontend:
     name: Frontend (Next.js)
@@ -136,6 +148,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+        id: cleanup-checkout
         with:
           clean: true
 
@@ -179,6 +192,10 @@ jobs:
         continue-on-error: true
         run: pnpm audit --audit-level high
 
+      - name: Remove job-generated workspace output
+        if: always() && steps.cleanup-checkout.outcome == 'success'
+        run: git -C "$GITHUB_WORKSPACE" clean -fdx -- frontend/node_modules frontend/.next frontend/out frontend/coverage
+
   secret-scan:
     name: Secret scan
     if: >-
@@ -196,11 +213,25 @@ jobs:
 
       - name: Install gitleaks (pinned)
         run: |
+          work=$(mktemp -d "$RUNNER_TEMP/blog-gitleaks.XXXXXX")
+          printf 'GITLEAKS_DIR=%s\n' "$work" >> "$GITHUB_ENV"
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz \
-            | tar -xz -C /tmp gitleaks
+            | tar -xz -C "$work" gitleaks
 
       - name: Scan history
-        run: /tmp/gitleaks detect --source=. --config=.gitleaks.toml --redact --verbose
+        run: |
+          "$GITLEAKS_DIR/gitleaks" detect --source=. --config=.gitleaks.toml --redact --verbose
 
       - name: Scan working tree
-        run: /tmp/gitleaks dir . --config=.gitleaks.toml --redact --verbose
+        run: |
+          "$GITLEAKS_DIR/gitleaks" dir . --config=.gitleaks.toml --redact --verbose
+
+      - name: Remove job-local temporary files
+        if: always()
+        run: |
+          dir="${GITLEAKS_DIR:-}"
+          if [ -n "$dir" ] && [ "$(dirname -- "$dir")" = "$RUNNER_TEMP" ] && [ ! -L "$dir" ]; then
+            case "$(basename -- "$dir")" in
+              blog-gitleaks.*) rm -rf -- "$dir" ;;
+            esac
+          fi
